@@ -1,9 +1,9 @@
-import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=13';
+import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=14';
 import {
   CATEGORIES, CAT_BY_ID, FLAIRS, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-} from './model.js?v=13';
-import { Player, UNPLAYABLE } from './player.js?v=13';
+} from './model.js?v=14';
+import { Player, UNPLAYABLE } from './player.js?v=14';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -521,6 +521,7 @@ const unplayable = new Set();
 
 const player = new Player($('ytmount'), {
   onTick: (t, dur) => {
+    showProgress(t, dur);
     if (!heardLogged && (t >= 30 || (dur > 0 && t >= dur * 0.5))) markHeard();
   },
   onEnded: () => { markHeard(); next(); },
@@ -565,10 +566,35 @@ $('volRange').addEventListener('wheel', (e) => {
 }, { passive: false });
 $('muteBtn').addEventListener('click', () => setVolume(settings.volume === 0 ? volBeforeMute : 0));
 
+// Own progress bar and play/pause state, so they show even when the thumbnail covers YouTube's.
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let seeking = false;
+function showProgress(t, dur) {
+  $('seekCur').textContent = clock(t);
+  $('seekDur').textContent = clock(dur);
+  if (seeking) return;
+  const f = dur > 0 ? (t / dur) * 1000 : 0;
+  $('seekRange').value = f;
+  $('seekRange').style.setProperty('--fill', `${f / 10}%`);
+}
+$('seekRange').addEventListener('input', (e) => {
+  seeking = true;
+  $('seekRange').style.setProperty('--fill', `${e.target.value / 10}%`);
+});
+$('seekRange').addEventListener('change', (e) => {
+  seeking = false;
+  player.seekFraction(Number(e.target.value) / 1000);
+});
+function showPlaying(on) {
+  $('ppBtn').textContent = on ? '⏸' : '▶';
+  $('npPaused').hidden = on || !settings.thumbOnly;
+}
+
 // Thumbnail-only: a picture covers the video; the embed keeps playing underneath.
 function applyThumbOnly() {
   $('npThumb').hidden = !settings.thumbOnly;
   $('thumbOnly').checked = settings.thumbOnly;
+  showPlaying(player.isPlaying());
 }
 applyThumbOnly();
 $('npThumb').addEventListener('click', () => togglePlay());
@@ -612,6 +638,7 @@ function keepAwake(on) {
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = on ? 'playing' : 'paused';
 }
 function onPlayerState(s) {
+  showPlaying(s === 1 || s === 3);
   if (s === 1) { userPaused = false; stuckSongs = 0; keepAwake(true); return; }
   if (s !== 2) return;
   if (!document.hidden) { userPaused = true; keepAwake(false); return; } // paused on the page: that was you
