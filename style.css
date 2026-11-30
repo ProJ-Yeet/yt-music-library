@@ -302,18 +302,24 @@ dialog h3 { margin: 16px 0 4px; font-size: 14px; }
   .ap-list li { grid-template-columns: auto auto 1fr auto; }
   .ap-list img { display: none; }
   .ap-list .stars { grid-column: 3 / -1; }
-  .ap-preview { flex-direction: column; align-items: stretch; }
 }
 
 /* Approve: listen again */
 .ap-play { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
 .ap-play[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ap-list li.previewing { border-color: var(--accent); }
-.ap-preview { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+.ap-preview { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 .ap-preview[hidden] { display: none; }
-.ap-preview iframe { width: 280px; max-width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
+.ap-preview iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
 .ap-preview-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ap-preview .title { font-size: 14px; }
+/* Wide screens: the player sits beside the list, big enough for YouTube's full controls. */
+@media (min-width: 1000px) {
+  #approveDlg:has(#apPreview:not([hidden])) { width: min(1040px, 94vw); max-width: none; }
+  #approveDlg:has(#apPreview:not([hidden])) form { display: grid; grid-template-columns: minmax(0, 1fr) 480px; grid-template-rows: auto auto auto 1fr auto; column-gap: 20px; }
+  #approveDlg form > :not(.ap-preview) { grid-column: 1; }
+  #approveDlg .ap-preview { grid-column: 2; grid-row: 1 / span 5; align-self: start; position: sticky; top: 0; margin-top: 0; }
+}
 
 /* Bulk edit by channel */
 #bkQ { width: 100%; margin-top: 4px; }
