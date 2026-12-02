@@ -34,10 +34,15 @@ export class Player {
     this.id = null;
   }
 
-  async play(videoId) {
+  play(videoId, start = 0) { return this._load(videoId, true, start); }
+  // Load without playing: a queue restored after a reload waits for ▶.
+  cue(videoId, start = 0) { return this._load(videoId, false, start); }
+
+  async _load(videoId, autoplay, start) {
     this.id = videoId;
     this._startTimer();
     await loadApi();
+    start = Math.max(0, Math.floor(start || 0));
     if (!this.yt) {
       this.ready = new Promise((resolve) => {
         const el = document.createElement('div');
@@ -46,9 +51,9 @@ export class Player {
           videoId,
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+          playerVars: { autoplay: autoplay ? 1 : 0, start, rel: 0, playsinline: 1, modestbranding: 1 },
           events: {
-            onReady: () => { this._applyVolume(); this.yt.playVideo(); resolve(); },
+            onReady: () => { this._applyVolume(); if (autoplay) this.yt.playVideo(); resolve(); },
             onStateChange: (e) => this._state(e.data),
             onError: (e) => this.cb.onError && this.cb.onError(e.data),
           },
@@ -57,7 +62,8 @@ export class Player {
       await this.ready;
     } else {
       await this.ready;
-      this.yt.loadVideoById(videoId);
+      if (autoplay) this.yt.loadVideoById({ videoId, startSeconds: start });
+      else this.yt.cueVideoById({ videoId, startSeconds: start });
     }
   }
 
@@ -81,8 +87,8 @@ export class Player {
       const ok = this.yt && this.yt.getCurrentTime;
       const t = ok ? this.yt.getCurrentTime() || 0 : 0;
       const s = ok ? this.yt.getPlayerState() : -1;
-      // Paused (2) or ended (0) is not stuck; playing only counts when time moves.
-      if (s === 2 || s === 0 || (s === 1 && t !== lastT)) lastMove = Date.now();
+      // Paused (2), ended (0) or cued (5) is not stuck; playing only counts when time moves.
+      if (s === 2 || s === 0 || s === 5 || (s === 1 && t !== lastT)) lastMove = Date.now();
       lastT = t;
       if (Date.now() - lastMove > STUCK_MS && this.cb.onStuck) {
         lastMove = Date.now();

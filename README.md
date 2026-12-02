@@ -39,6 +39,10 @@ required. Suggestions are welcome on [Discord](https://discord.gg/htkpNjk5yq).
 
 Some videos aren't allowed to play outside YouTube. Those are skipped.
 
+Close the tab with something playing and open the site again (without a link): the same queue and
+filters come back, on the song you were at and paused there. Press ▶ to carry on. Closing the
+player with ✕ ends it for good.
+
 **On a phone** the music keeps going when you switch apps or turn the screen off, with play,
 pause and next on the lock screen. Phones normally pause a page's video in the background, so the
 site keeps itself awake with a silent audio track and restarts the song if the phone pauses it. If
@@ -50,6 +54,16 @@ once and plays each one once, skipping ones already approved. The player shows t
 and stars so you can fix them as it plays, and **✅ Approve** ticks off everything you heard in one
 go. Your place in the run is kept in the browser and the approvals in the library, so you can stop
 and pick it up days later. The **Reviewed** filter shows how far you are.
+
+**✏️ Bulk edit** (owner only) turns on selecting. Click songs (shift-click for a range), take
+every song the filters match with **Select all shown**, or add whole channels with **By channel…**.
+The selection stays when you change the filters, so criteria can be combined (all 3★ Relax plus
+two channels, say). Then set stars, category, Long / Secondary, **✅ Approve** or **🗑 Delete** them
+all at once. Edits keep approvals.
+
+**🗑 Delete from library** (owner only, in a song's letter menu, or in bulk) removes a song. It
+disappears from the site at once; the userscript takes it out of its YouTube playlist on its next
+sync and then drops the record (needs userscript 3.65.0 and Library Bridge 1.2.0).
 
 **🪦 Dead videos** lists songs that died on YouTube (deleted, private, blocked). They're out of
 their playlist but kept here with the date, the reason and where they were, plus a link to search

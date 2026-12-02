@@ -1,9 +1,9 @@
-import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=14';
+import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=17';
 import {
   CATEGORIES, CAT_BY_ID, FLAIRS, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-} from './model.js?v=14';
-import { Player, UNPLAYABLE } from './player.js?v=14';
+} from './model.js?v=17';
+import { Player, UNPLAYABLE } from './player.js?v=17';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -27,7 +27,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
   return el;
 }
-const LS = { heard: 'ytml-heard-v1', settings: 'ytml-settings-v1', queue: 'ytml-queue-v1', review: 'ytml-review-v1' };
+const LS = { heard: 'ytml-heard-v1', settings: 'ytml-settings-v1', queue: 'ytml-queue-v1', review: 'ytml-review-v1', pos: 'ytml-pos-v1' };
 function lsGet(key, dflt) {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : dflt; } catch { return dflt; }
 }
@@ -86,6 +86,9 @@ let heard = lsGet(LS.heard, {});
 const settings = Object.assign({ cooldownDays: 7, volume: 100, thumbOnly: false }, lsGet(LS.settings, {}));
 const randomKey = new Map();
 
+// Opened without a link: come back to the filters the last queue was started from.
+let queue = lsGet(LS.queue, null);
+if (!location.hash && queue && queue.hash && !queue.closed) history.replaceState(null, '', '#' + queue.hash);
 const initial = hashToFilters(location.hash);
 const filters = initial.filters;
 let sortMode = initial.params.get('sort') || 'added';
@@ -111,6 +114,8 @@ function rebuild() {
   renderNpRate();
   if ($('approveDlg').open) renderApprove();
   if ($('bulkDlg').open) renderBulk();
+  if (selecting) updateSelBar();
+  restoreQueue();
 }
 
 function setLive(fromServer) {
@@ -207,6 +212,48 @@ async function updateVideo(id, patch) {
   }
 }
 
+// Many songs in one write: one update per chunk document. fieldsOf(v) gives
+// [[field, value], …]; field null means the whole record (to delete it).
+async function writeSongs(songs, fieldsOf) {
+  const byChunk = new Map();
+  for (const v of songs) {
+    const pairs = fieldsOf(v);
+    if (!pairs.length) continue;
+    const k = chunkDocId(chunkOf(v.id));
+    if (!byChunk.has(k)) byChunk.set(k, []);
+    for (const [f, val] of pairs) byChunk.get(k).push(f ? new fs.FieldPath('v', v.id, f) : new fs.FieldPath('v', v.id), val);
+  }
+  if (!byChunk.size) return;
+  const batch = fs.writeBatch(db);
+  for (const [k, args] of byChunk) batch.update(fs.doc(db, 'library', k), ...args);
+  await batch.commit();
+}
+
+// Delete songs from the library. One still in a YouTube playlist is marked
+// (v.del) and hidden at once; the userscript takes it out of that playlist on
+// its next sync and then drops the record. Dead songs are out of their
+// playlist already, so their record goes straight away.
+async function deleteSongs(ids) {
+  const songs = ids.map((id) => byId.get(id)).filter((v) => v && !v.del);
+  if (!songs.length || !isOwner) return false;
+  const onYt = songs.filter((v) => v.p && !v.z).length;
+  const what = songs.length === 1 ? `"${songs[0].t || songs[0].id}"` : `${songs.length.toLocaleString()} songs`;
+  const yt = !onYt ? '' : songs.length === 1
+    ? '\n\nIt is also taken out of its YouTube playlist next time YouTube is open with the userscript.'
+    : `\n\n${onYt === songs.length ? 'They are' : `${onYt.toLocaleString()} of them are`} also taken out of their YouTube playlists next time YouTube is open with the userscript.`;
+  if (!confirm(`Delete ${what} from the library?${yt}`)) return false;
+  const now = Date.now();
+  try {
+    await writeSongs(songs, (v) => (v.p && !v.z ? [['del', now]] : [[null, fs.deleteField()]]));
+    for (const v of songs) selected.delete(v.id);
+    toast(`Deleted ${what}.`);
+    return true;
+  } catch (e) {
+    toast(`Could not delete: ${e.code || e.message}`);
+    return false;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Filter panel
 // ---------------------------------------------------------------------------
@@ -292,8 +339,8 @@ function updateCounts() {
   }
   for (const b of $('catChips').children) b.querySelector('.n').textContent = (cat[b.dataset.cat] || 0).toLocaleString();
   for (const b of $('starChips').children) b.querySelector('.n').textContent = (star[b.dataset.star] || 0).toLocaleString();
-  $('deadN').textContent = lib.reduce((n, v) => n + (v.z ? 1 : 0), 0).toLocaleString();
-  const alive = lib.filter((v) => !v.z);
+  $('deadN').textContent = lib.reduce((n, v) => n + (v.z && !v.del ? 1 : 0), 0).toLocaleString();
+  const alive = lib.filter((v) => !v.z && !v.del);
   $('revCount').textContent = `(${alive.filter((v) => v.r).length.toLocaleString()} of ${alive.length.toLocaleString()})`;
 }
 
@@ -332,6 +379,7 @@ function render({ keep = false } = {}) {
   $('reviewBtn').hidden = !isOwner || deadView;
   $('bulkBtn').hidden = !isOwner || deadView;
   updateReviewUi();
+  updateSelBar();
   if (!list.length) {
     $('grid').append(h('div', { class: 'empty' }, deadView
       ? 'No dead videos on record.'
@@ -408,7 +456,8 @@ function deadInfo(v) {
     h('div', {}, `🪦 ${dayStr(z.at)} · ${z.why || 'unavailable'}`),
     h('div', {}, `was in ${playlistName(z.pl, z.pn) || '?'} · `,
       h('a', { href: searchUrl(v), target: '_blank', rel: 'noopener' }, 'find another upload ↗'), ' · ',
-      h('a', { href: ytUrl(v.id), target: '_blank', rel: 'noopener' }, 'old link')));
+      h('a', { href: ytUrl(v.id), target: '_blank', rel: 'noopener' }, 'old link'),
+      isOwner ? [' · ', h('button', { type: 'button', class: 'linkish', onclick: () => deleteSongs([v.id]) }, 'delete record')] : null));
 }
 $('copyDeadBtn').addEventListener('click', async () => {
   const text = list.map((v) => [dayStr(v.z.at), v.z.why || 'unavailable', playlistName(v.z.pl, v.z.pn),
@@ -428,8 +477,11 @@ function card(v) {
     : h('span', { class: 'cat', 'data-c': v.c, title: cat ? cat.name : v.c }, cat ? cat.short : '?');
   const pending = isOwner && v.p && plToBucket.size && plToBucket.get(v.p) !== bucketKey(v);
   const playing = queue && queue.ids[queue.i] === v.id;
-  return h('article', { class: 'card' + (playing ? ' playing' : ''), dataset: { id: v.id } },
-    h('div', { class: 'thumb', onclick: () => playFromList(v.id), title: 'Play from here' },
+  const cls = 'card' + (playing ? ' playing' : '') + (selecting ? ' sel-on' : '') + (selecting && selected.has(v.id) ? ' selected' : '');
+  return h('article', { class: cls, dataset: { id: v.id },
+    onclick: (e) => { if (selecting && !e.target.closest('button, a')) toggleSelect(v.id, e.shiftKey); } },
+    h('div', { class: 'thumb', onclick: () => { if (!selecting) playFromList(v.id); }, title: selecting ? 'Select (shift-click: a range)' : 'Play from here' },
+      selecting ? h('span', { class: 'pick', 'aria-hidden': 'true' }, '✓') : null,
       h('img', { src: thumb(v.id), alt: '', loading: 'lazy', decoding: 'async', onload: checkThumb(v.id) }),
       catEl,
       pending ? h('span', { class: 'pending', title: `Moves to "${bucketName(bucketKey(v))}" next time YouTube is open with the userscript` }, '⟳') : null,
@@ -496,7 +548,9 @@ function openMenu(id, anchor) {
         closeMenu();
       },
     }, fl.name))),
-    h('a', { href: ytUrl(id), target: '_blank', rel: 'noopener' }, 'Open on YouTube ↗'),
+    h('div', { class: 'menu-foot' },
+      h('a', { href: ytUrl(id), target: '_blank', rel: 'noopener' }, 'Open on YouTube ↗'),
+      h('button', { type: 'button', class: 'menu-del', onclick: () => { closeMenu(); deleteSongs([id]); } }, '🗑 Delete from library')),
   );
   // Inside an open dialog the menu must live in it, or the dialog covers it.
   const host = document.querySelector('dialog[open]') || document.body;
@@ -515,13 +569,13 @@ addEventListener('scroll', closeMenu, { passive: true });
 // ---------------------------------------------------------------------------
 // Player + queue
 // ---------------------------------------------------------------------------
-let queue = lsGet(LS.queue, null);
 let heardLogged = false;
 const unplayable = new Set();
 
 const player = new Player($('ytmount'), {
   onTick: (t, dur) => {
     showProgress(t, dur);
+    savePos(t);
     if (!heardLogged && (t >= 30 || (dur > 0 && t >= dur * 0.5))) markHeard();
   },
   onEnded: () => { markHeard(); next(); },
@@ -690,16 +744,39 @@ function markHeard() {
 const MODE_LABEL = { play: 'In order', shuffle: 'Shuffled', unheard: 'Shuffle unheard', pick: 'From your pick', review: '🎧 Review run' };
 function startQueue(ids, mode, i = 0) {
   if (!ids.length) { toast('Nothing to play with these filters.'); return; }
-  queue = { ids, i, mode };
+  queue = { ids, i, mode, hash: filtersToHash(filters, { sort: sortMode !== 'added' ? sortMode : '' }) };
   saveQueue();
   playCurrent();
 }
 function saveQueue() { lsSet(LS.queue, queue); }
 
+// Where in the song you are, every few seconds, so a reopened tab resumes there.
+let posSavedAt = 0;
+function savePos(t) {
+  const id = queue && queue.ids[queue.i];
+  if (!id || $('dock').hidden || Date.now() - posSavedAt < 4000) return;
+  posSavedAt = Date.now();
+  lsSet(LS.pos, { id, t: Math.floor(t) });
+}
+
+// Reopened tab: the last queue comes back on the song you were at, paused
+// (browsers do not let a page start sound by itself). ▶ carries on.
+let restored = false;
+function restoreQueue() {
+  if (restored || !queue || queue.closed) return;
+  const id = queue.ids[queue.i];
+  if (!id || !byId.has(id)) return; // wait until its record has loaded
+  restored = true;
+  const pos = lsGet(LS.pos, null);
+  playCurrent({ cue: true, start: pos && pos.id === id ? pos.t : 0 });
+  toast(`Picked up where you left off (${MODE_LABEL[queue.mode] || 'queue'}). Press ▶ to carry on.`, 5000);
+}
+
 let reviewPlaying = null; // the review song on now, to requeue if left before it counts as heard
-function playCurrent() {
+function playCurrent({ cue = false, start = 0 } = {}) {
   const id = queue && queue.ids[queue.i];
   if (!id) return;
+  restored = true; // a queue is on: nothing to bring back any more
   if (queue.mode === 'review' && review && reviewPlaying && reviewPlaying !== id &&
       !review.listened[reviewPlaying] && !reviewDone(reviewPlaying) &&
       queue.ids.lastIndexOf(reviewPlaying) <= queue.i) {
@@ -709,10 +786,9 @@ function playCurrent() {
   $('dock').hidden = false;
   document.body.style.setProperty('--dock-h', `${$('dock').offsetHeight}px`);
   heardLogged = false;
-  userPaused = false;
+  userPaused = cue;
   stuckTries = 0;
-  player.play(id);
-  keepAwake(true);
+  if (cue) { player.cue(id, start); showPlaying(false); } else { player.play(id); keepAwake(true); }
   const v = byId.get(id);
   $('npTitle').textContent = v ? v.t : id;
   $('npThumb').src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
@@ -799,7 +875,7 @@ if (review) {
   const skipped = Object.keys(review.listened).filter((id) => review.listened[id].k === 'skipped');
   if (skipped.length) requeueReview(skipped);
 }
-const reviewDone = (id) => { const v = byId.get(id); return !v || !!v.r || !!v.z; };
+const reviewDone = (id) => { const v = byId.get(id); return !v || !!v.r || !!v.z || !!v.del; };
 function reviewLeft() {
   if (!review) return 0;
   let n = 0;
@@ -968,18 +1044,130 @@ $('apGo').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Bulk edit (owner): stars / category for every song of chosen channels,
-// among the songs shown now. Leaves approvals (v.r) alone.
+// Bulk edit (owner). "✏️ Bulk edit" turns on selecting: click cards (shift-click
+// for a range), "Select all shown" takes every song the filters match, and
+// "By channel…" adds whole channels. The selection survives filter changes,
+// so criteria can be combined. Then change stars / category / flairs, approve
+// or delete them all at once. Approvals are kept by edits.
 // ---------------------------------------------------------------------------
-const bkPicked = new Set();
+let selecting = false;
+const selected = new Set();
+let lastPicked = null;
+const selSongs = () => [...selected].map((id) => byId.get(id)).filter((v) => v && !v.z && !v.del);
+
+function setSelecting(on) {
+  selecting = on;
+  if (!on) { selected.clear(); lastPicked = null; }
+  $('bulkBtn').setAttribute('aria-pressed', String(on));
+  render({ keep: true });
+  updateSelBar();
+}
+function paintSel(id) {
+  for (const el of document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`)) el.classList.toggle('selected', selected.has(id));
+}
+function toggleSelect(id, range) {
+  const on = !selected.has(id);
+  let ids = [id];
+  if (range && lastPicked) {
+    const a = list.findIndex((v) => v.id === lastPicked);
+    const b = list.findIndex((v) => v.id === id);
+    if (a >= 0 && b >= 0) ids = list.slice(Math.min(a, b), Math.max(a, b) + 1).map((v) => v.id);
+  }
+  for (const x of ids) { if (on) selected.add(x); else selected.delete(x); paintSel(x); }
+  lastPicked = id;
+  updateSelBar();
+}
+
 $('bkStars').replaceChildren(h('option', { value: '' }, 'no change'), ...[5, 4, 3, 2, 1].map((n) => h('option', { value: n }, '★'.repeat(n))));
 $('bkCat').replaceChildren(h('option', { value: '' }, 'no change'), ...CATEGORIES.map((c) => h('option', { value: c.id }, c.name)));
-const bulkSongs = () => list.filter((v) => !v.z && bkPicked.has(v.a || ''));
-function bulkChanges() {
+$('bkFlairs').replaceChildren(...FLAIRS.map((fl) => h('label', { class: 'field-inline', title: fl.hint }, fl.name,
+  h('select', { id: `bkF${fl.id}`, onchange: () => updateSelBar() },
+    h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))));
+
+// The fields a song's edit would change ([] when it already matches).
+function bulkPatch(v, now) {
   const s = Number($('bkStars').value) || 0;
   const c = $('bkCat').value;
-  return { s, c, songs: bulkSongs().filter((v) => (s && v.s !== s) || (c && v.c !== c)) };
+  const pairs = [];
+  if (s && v.s !== s) pairs.push(['s', s]);
+  if (c && v.c !== c) pairs.push(['c', c]);
+  let f = normFlairs(v.f);
+  for (const fl of FLAIRS) {
+    const op = $(`bkF${fl.id}`).value;
+    if (op === 'add') f += fl.id;
+    if (op === 'remove') f = f.replace(fl.id, '');
+  }
+  f = withAutoFlairs(f, v.d); // Long stays on anything over 15 minutes
+  if (f !== normFlairs(v.f)) pairs.push(['f', f]);
+  if (pairs.length) pairs.push(['u', now]);
+  return pairs;
 }
+
+function updateSelBar() {
+  const bar = $('selBar');
+  bar.hidden = !(selecting && isOwner && filters.dead !== 'only');
+  if (bar.hidden) return;
+  const songs = selSongs();
+  const shownIds = new Set(list.map((v) => v.id));
+  const hidden = songs.filter((v) => !shownIds.has(v.id)).length;
+  const stars = {};
+  for (const v of songs) stars[v.s] = (stars[v.s] || 0) + 1;
+  const mix = Object.keys(stars).sort().reverse().map((k) => `${k}★ ${stars[k].toLocaleString()}`).join(', ');
+  $('selCount').textContent = `${songs.length.toLocaleString()} selected` + (songs.length ? ` (${mix})` : '');
+  $('selHidden').textContent = hidden ? `${hidden.toLocaleString()} of them not shown with these filters` : '';
+  $('selAll').textContent = `Select all shown (${list.length.toLocaleString()})`;
+  const n = songs.filter((v) => bulkPatch(v, 0).length).length;
+  $('bkGo').textContent = `Change ${n.toLocaleString()}`;
+  $('bkGo').disabled = !n;
+  const toApprove = songs.filter((v) => !v.r).length;
+  $('selApprove').textContent = `✅ Approve ${toApprove.toLocaleString()}`;
+  $('selApprove').disabled = !toApprove;
+  $('selDelete').textContent = `🗑 Delete ${songs.length.toLocaleString()}`;
+  $('selDelete').disabled = !songs.length;
+}
+
+$('bulkBtn').addEventListener('click', () => setSelecting(!selecting));
+$('selDone').addEventListener('click', () => setSelecting(false));
+$('selAll').addEventListener('click', () => { for (const v of list) { selected.add(v.id); paintSel(v.id); } updateSelBar(); });
+$('selNone').addEventListener('click', () => { const was = [...selected]; selected.clear(); for (const id of was) paintSel(id); updateSelBar(); });
+for (const id of ['bkStars', 'bkCat']) $(id).addEventListener('change', updateSelBar);
+$('bkGo').addEventListener('click', async () => {
+  const now = Date.now();
+  const songs = selSongs().filter((v) => bulkPatch(v, now).length);
+  if (!songs.length || !isOwner) return;
+  const parts = [$('bkStars').value && '★'.repeat(Number($('bkStars').value)), $('bkCat').value && CAT_BY_ID[$('bkCat').value].name,
+    ...FLAIRS.map((fl) => $(`bkF${fl.id}`).value && `${$(`bkF${fl.id}`).value} ${fl.name}`)].filter(Boolean);
+  if (!confirm(`Change ${songs.length.toLocaleString()} songs: ${parts.join(', ')}? Approvals are kept.`)) return;
+  $('bkGo').disabled = true;
+  try {
+    await writeSongs(songs, (v) => bulkPatch(v, now));
+    toast(`Changed ${songs.length.toLocaleString()} songs.`);
+  } catch (e) {
+    toast(`Could not save: ${e.code || e.message}`);
+  }
+  updateSelBar();
+});
+$('selApprove').addEventListener('click', async () => {
+  const songs = selSongs().filter((v) => !v.r);
+  if (!songs.length || !isOwner) return;
+  if (!confirm(`Approve the ratings of ${songs.length.toLocaleString()} songs as they are?`)) return;
+  const now = Date.now();
+  try {
+    await writeSongs(songs, () => [['r', now]]);
+    if (review) { for (const v of songs) { delete review.listened[v.id]; apTicks.delete(v.id); } saveReview(); }
+    updateReviewUi();
+    toast(`Approved ${songs.length.toLocaleString()} songs.`);
+  } catch (e) {
+    toast(`Could not save: ${e.code || e.message}`);
+  }
+});
+$('selDelete').addEventListener('click', async () => {
+  if (await deleteSongs(selSongs().map((v) => v.id))) updateSelBar();
+});
+
+// "By channel…": tick channels among the songs shown now, add their songs to the selection.
+const bkPicked = new Set();
+const bulkSongs = () => list.filter((v) => !v.z && bkPicked.has(v.a || ''));
 function renderBulk() {
   const counts = new Map();
   for (const v of list) if (!v.z) counts.set(v.a || '', (counts.get(v.a || '') || 0) + 1);
@@ -996,46 +1184,21 @@ function renderBulk() {
   countBulk();
 }
 function countBulk() {
-  const picked = bulkSongs();
-  const stars = {};
-  for (const v of picked) stars[v.s] = (stars[v.s] || 0) + 1;
-  const mix = Object.keys(stars).sort().reverse().map((k) => `${k}★ ${stars[k]}`).join(', ');
-  const { songs } = bulkChanges();
+  const n = bulkSongs().length;
   $('bkCount').textContent = bkPicked.size
-    ? `${bkPicked.size} channel${bkPicked.size === 1 ? '' : 's'} · ${picked.length.toLocaleString()} songs (${mix}) · ${songs.length.toLocaleString()} would change`
+    ? `${bkPicked.size} channel${bkPicked.size === 1 ? '' : 's'} · ${n.toLocaleString()} songs`
     : 'No channel ticked.';
-  $('bkGo').textContent = `Change ${songs.length.toLocaleString()} song${songs.length === 1 ? '' : 's'}`;
-  $('bkGo').disabled = !songs.length;
+  $('bkPick').textContent = `Select ${n.toLocaleString()} song${n === 1 ? '' : 's'}`;
+  $('bkPick').disabled = !n;
 }
-$('bulkBtn').addEventListener('click', () => { $('bkQ').value = ''; renderBulk(); $('bulkDlg').showModal(); });
+$('selChan').addEventListener('click', () => { $('bkQ').value = ''; renderBulk(); $('bulkDlg').showModal(); });
 $('bkQ').addEventListener('input', renderBulk);
-for (const id of ['bkStars', 'bkCat']) $(id).addEventListener('change', countBulk);
 $('bkClear').addEventListener('click', () => { bkPicked.clear(); renderBulk(); });
-$('bkGo').addEventListener('click', async () => {
-  const { s, c, songs } = bulkChanges();
-  if (!songs.length || !isOwner) return;
-  const what = [s ? '★'.repeat(s) : '', c ? CAT_BY_ID[c].name : ''].filter(Boolean).join(' ');
-  if (!confirm(`Set ${songs.length.toLocaleString()} songs to ${what}? Approvals are kept.`)) return;
-  $('bkGo').disabled = true;
-  const now = Date.now();
-  const byChunk = new Map();
-  for (const v of songs) {
-    const k = chunkDocId(chunkOf(v.id));
-    if (!byChunk.has(k)) byChunk.set(k, []);
-    const args = byChunk.get(k);
-    if (s && v.s !== s) args.push(new fs.FieldPath('v', v.id, 's'), s);
-    if (c && v.c !== c) args.push(new fs.FieldPath('v', v.id, 'c'), c);
-    args.push(new fs.FieldPath('v', v.id, 'u'), now);
-  }
-  try {
-    const batch = fs.writeBatch(db);
-    for (const [k, args] of byChunk) batch.update(fs.doc(db, 'library', k), ...args);
-    await batch.commit();
-    toast(`Changed ${songs.length.toLocaleString()} songs.`);
-  } catch (e) {
-    toast(`Could not save: ${e.code || e.message}`);
-  }
-  countBulk();
+$('bkPick').addEventListener('click', () => {
+  for (const v of bulkSongs()) { selected.add(v.id); paintSel(v.id); }
+  bkPicked.clear();
+  $('bulkDlg').close();
+  updateSelBar();
 });
 
 $('prevBtn').addEventListener('click', prev);
@@ -1048,6 +1211,7 @@ $('queueBtn').addEventListener('click', () => {
 });
 $('closeDock').addEventListener('click', () => {
   $('dock').hidden = true;
+  if (queue) { queue.closed = true; saveQueue(); } // closed on purpose: not brought back next time
   document.body.style.setProperty('--dock-h', '0px');
   player.stop();
   userPaused = true;

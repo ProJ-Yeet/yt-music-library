@@ -70,6 +70,8 @@ export function bucketName(key) {
 // filters: { cats:Set, stars:Set, long:'any'|'only'|'no', secondary:'any'|'only'|'no',
 //            minMin:number|null, maxMin:number|null, q:string }
 export function matches(v, flt) {
+  // v.del: deleted on the website, waiting for the userscript to take it off YouTube.
+  if (v.del) return false;
   // Dead songs (v.z) are kept on record but only shown in the Dead videos view.
   if (flt.dead === 'only' ? !v.z : v.z) return false;
   // v.r: when the owner approved this song's rating in a review run.

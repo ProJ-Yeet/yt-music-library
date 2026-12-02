@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=16">
-  <script type="module" src="js/app.js?v=16"></script>
+  <link rel="stylesheet" href="style.css?v=17">
+  <script type="module" src="js/app.js?v=17"></script>
 </head>
 <body>
   <header class="top">
@@ -92,11 +92,31 @@
           <button id="shuffleBtn" class="btn">🔀 Shuffle</button>
           <button id="unheardBtn" class="btn" title="Skips songs you heard recently; the rest are shuffled, favouring ones you have not heard for longest">✨ Shuffle unheard</button>
           <button id="reviewBtn" class="btn" hidden title="Your own pass over the ratings: these songs, shuffled once, each played once. Approve the ones you have heard in bulk.">🎧 Review run</button>
-          <button id="bulkBtn" class="btn ghost" hidden title="Change the stars or category of every song from chosen channels (among the songs shown now). Approvals are kept.">✏️ Bulk edit</button>
+          <button id="bulkBtn" class="btn ghost" hidden aria-pressed="false" title="Select songs (by hand, all that match the filters, or by channel), then change, approve or delete them together">✏️ Bulk edit</button>
           <button id="ytBtn" class="btn ghost" title="Opens the first 50 as a temporary playlist on YouTube">Open on YouTube</button>
           <button id="shareBtn" class="btn ghost" title="Copy a link to exactly these filters">🔗 Share</button>
           <button id="copyDeadBtn" class="btn ghost" hidden title="Copy the list as text: date, reason, playlist, title, channel, link">📋 Copy report</button>
         </div>
+      </div>
+      <div id="selBar" class="selbar" hidden>
+        <div class="sel-row">
+          <strong id="selCount">0 selected</strong>
+          <span id="selHidden" class="muted"></span>
+          <span class="grow"></span>
+          <button id="selAll" type="button" class="btn ghost small">Select all shown</button>
+          <button id="selChan" type="button" class="btn ghost small">By channel…</button>
+          <button id="selNone" type="button" class="btn ghost small">Clear</button>
+          <button id="selDone" type="button" class="btn ghost small">Done</button>
+        </div>
+        <div class="sel-row">
+          <label class="field-inline">Stars <select id="bkStars"></select></label>
+          <label class="field-inline">Category <select id="bkCat"></select></label>
+          <span id="bkFlairs" class="sel-flairs"></span>
+          <button id="bkGo" type="button" class="btn primary small">Change</button>
+          <button id="selApprove" type="button" class="btn small">✅ Approve</button>
+          <button id="selDelete" type="button" class="btn small danger">🗑 Delete</button>
+        </div>
+        <p class="muted sel-hint">Click songs to select them, shift-click for a range. The selection stays when you change the filters, so you can combine them.</p>
       </div>
       <div id="notice" class="notice" hidden></div>
       <div id="grid" class="grid" aria-live="polite"></div>
@@ -182,19 +202,15 @@
 
   <dialog id="bulkDlg" class="approve-dlg">
     <form method="dialog">
-      <h2>Change ratings by channel</h2>
-      <p class="muted">Tick channels from the songs shown now (narrow it first with the filters, e.g. only 3★). Their stars and/or category change together. Approved songs stay approved.</p>
+      <h2>Select by channel</h2>
+      <p class="muted">Tick channels from the songs shown now (narrow it first with the filters, e.g. only 3★). Their songs are added to the selection.</p>
       <input id="bkQ" type="search" placeholder="Find a channel" autocomplete="off">
       <ol id="bkList" class="bk-list"></ol>
-      <div class="dlg-row">
-        <label class="field-inline">Stars <select id="bkStars"></select></label>
-        <label class="field-inline">Category <select id="bkCat"></select></label>
-      </div>
       <p id="bkCount" class="muted"></p>
       <div class="dlg-row end">
         <button id="bkClear" type="button" class="btn ghost">Untick all</button>
         <button class="btn ghost">Close</button>
-        <button id="bkGo" type="button" class="btn primary">Change</button>
+        <button id="bkPick" type="button" class="btn primary">Select</button>
       </div>
     </form>
   </dialog>

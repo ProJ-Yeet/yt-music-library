@@ -123,3 +123,10 @@ test('formatDuration', () => {
   assert.equal(formatDuration(65), '1:05');
   assert.equal(formatDuration(3725), '1:02:05');
 });
+
+test('songs deleted on the website never show, not even among the dead', () => {
+  const { filters } = hashToFilters('');
+  const gone = { c: 'song', s: 4, f: '', d: 200, del: 1 };
+  assert.equal(matches(gone, filters), false);
+  assert.equal(matches({ ...gone, z: { at: 1 } }, { ...filters, dead: 'only' }), false);
+});
