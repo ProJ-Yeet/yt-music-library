@@ -2,20 +2,31 @@
 // Pure functions only, so it runs under Node for the tests.
 
 export const CATEGORIES = [
-  { id: 'song', name: 'Song', short: 'S', hint: 'Songs with lyrics' },
-  { id: 'music', name: 'Music', short: 'M', hint: 'Instrumental, no words' },
-  { id: 'relax', name: 'Relax', short: 'R', hint: 'Ambient, for working' },
-  { id: 'lofi', name: 'Lofi', short: 'Lo', hint: 'Lo-fi beats' },
-  { id: 'slow', name: 'Slow', short: 'Sl', hint: 'Songs on the slow side' },
-  { id: 'electric', name: 'Electric', short: 'E', hint: 'EDM' },
-  { id: 'classical', name: 'Classical', short: 'C', hint: 'Classical' },
-  { id: 'pop', name: 'Pop', short: 'P', hint: 'Pop' },
-  { id: 'rock', name: 'Rock', short: 'Ro', hint: 'Rock' },
-  { id: 'epic', name: 'Epic', short: 'Ep', hint: 'Epic' },
-  { id: 'minecraft', name: 'Minecraft', short: 'Mc', hint: 'Minecraft' },
-  { id: 'hololive', name: 'Hololive', short: 'H', hint: 'Hololive and other VTubers' },
+  { id: 'song', group: 'Vocal', name: 'Song', short: 'S', hint: 'Normal songs' },
+  { id: 'slow', group: 'Vocal', name: 'Slow', short: 'Sl', hint: 'Slow tempo songs' },
+  { id: 'soft', group: 'Vocal', name: 'Soft', short: 'So', hint: 'Soothing songs without a beat' },
+  { id: 'music', group: 'Instrumental', name: 'Music', short: 'M', hint: 'Instrumental' },
+  { id: 'relax', group: 'Instrumental', name: 'Relax', short: 'R', hint: 'Instrumental BGM' },
+  { id: 'lofi', group: 'Instrumental', name: 'Lofi', short: 'Lo', hint: 'Instrumental BGM with beats' },
+  { id: 'electric', group: 'Instrumental', name: 'Electric', short: 'E', hint: 'EDM' },
+  { id: 'epic', group: 'Instrumental', name: 'Epic', short: 'Ep', hint: 'Epic music' },
+  { id: 'minecraft', group: 'Misc', name: 'Minecraft', short: 'Mc', hint: 'Minecraft parodies' },
+  { id: 'hololive', group: 'Misc', name: 'Hololive', short: 'H', hint: 'Hololive (and other VTuber) originals and covers' },
+  { id: 'vocaloid', group: 'Misc', name: 'Vocaloid', short: 'V', hint: 'Vocaloid originals and covers' },
+  { id: 'classical', group: 'Misc', name: 'Classical', short: 'C', hint: 'Classical music' },
+  { id: 'rock', group: 'Misc', name: 'Rock', short: 'Ro', hint: 'Heavy electric guitars' },
 ];
 export const CAT_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+// Tags sit on top of the category (v.g, an array of tag ids). Unlike
+// flairs they do not decide the YouTube playlist.
+export const TAGS = [
+  { id: 'pop', name: 'Pop', hint: 'Really popular pop songs' },
+];
+export function normTags(g) {
+  const set = new Set(Array.isArray(g) ? g : []);
+  return TAGS.map((t) => t.id).filter((id) => set.has(id));
+}
 
 // Flairs are single letters stored together in `f`, always sorted.
 export const FLAIRS = [
@@ -78,6 +89,7 @@ export function matches(v, flt) {
   if (flt.reviewed === 'only' && !v.r) return false;
   if (flt.reviewed === 'no' && v.r) return false;
   if (flt.cats && flt.cats.size && !flt.cats.has(v.c)) return false;
+  if (flt.tags && flt.tags.size && !(v.g || []).some((t) => flt.tags.has(t))) return false;
   if (flt.stars && flt.stars.size && !flt.stars.has(v.s)) return false;
   const f = v.f || '';
   if (flt.long === 'only' && !f.includes('L')) return false;
@@ -158,6 +170,7 @@ export function shuffleUnheard(ids, heard, { now = Date.now(), cooldownDays = 7,
 export function filtersToHash(flt, extra = {}) {
   const p = new URLSearchParams();
   if (flt.cats && flt.cats.size) p.set('c', [...flt.cats].join(','));
+  if (flt.tags && flt.tags.size) p.set('t', [...flt.tags].join(','));
   if (flt.stars && flt.stars.size) p.set('s', [...flt.stars].sort().join(','));
   if (flt.long && flt.long !== 'any') p.set('long', flt.long);
   if (flt.secondary && flt.secondary !== 'any') p.set('sec', flt.secondary);
@@ -176,6 +189,7 @@ export function hashToFilters(hash) {
   return {
     filters: {
       cats: new Set((p.get('c') || '').split(',').filter((c) => CAT_BY_ID[c])),
+      tags: new Set((p.get('t') || '').split(',').filter((t) => TAGS.some((x) => x.id === t))),
       stars: new Set((p.get('s') || '').split(',').map(Number).filter((n) => n >= 1 && n <= 5)),
       long: ['only', 'no'].includes(p.get('long')) ? p.get('long') : 'any',
       secondary: ['only', 'no'].includes(p.get('sec')) ? p.get('sec') : 'any',

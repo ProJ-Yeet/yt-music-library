@@ -109,6 +109,9 @@ small { color: var(--muted); font-weight: 400; }
 .chip .n { color: var(--muted); font-size: 11px; }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .chip.star-chip { padding: 4px 10px; color: var(--star); }
+.chip.tag-chip { padding: 4px 10px; }
+.chip-group { flex-basis: 100%; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: 4px; }
+.flair.tag { background: rgba(224,86,155,.85); }
 .chip.star-chip span.lbl { color: var(--text); }
 
 .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -129,7 +132,8 @@ small { color: var(--muted); font-weight: 400; }
 .cat[data-c="slow"] { --c: #8a62d6; }
 .cat[data-c="electric"] { --c: #0ea5c6; }
 .cat[data-c="classical"] { --c: #a07a2c; }
-.cat[data-c="pop"] { --c: #e0569b; }
+.cat[data-c="soft"] { --c: #c77dba; }
+.cat[data-c="vocaloid"] { --c: #22b5a8; }
 .cat[data-c="rock"] { --c: #c4452b; }
 .cat[data-c="epic"] { --c: #b8401f; }
 .cat[data-c="minecraft"] { --c: #4f9a32; }

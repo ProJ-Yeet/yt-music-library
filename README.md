@@ -82,13 +82,16 @@ everyone gets their own.
 
 ## Categories
 
-| | | | |
-|---|---|---|---|
-| **S** Song (with lyrics) | **M** Music (no words) | **R** Relax (ambient, to work to) | **Sl** Slow |
-| **E** Electric (EDM) | **C** Classical | **P** Pop | **Ro** Rock |
-| **Ep** Epic | **Mc** Minecraft | **H** Hololive (any VTuber) | |
+| Vocal | Instrumental | Misc |
+|---|---|---|
+| **S** Song: normal songs | **M** Music: instrumental | **Mc** Minecraft: Minecraft parodies |
+| **Sl** Slow: slow tempo songs | **R** Relax: instrumental BGM | **H** Hololive: Hololive (any VTuber) originals/covers |
+| **So** Soft: soothing songs without a beat | **Lo** Lofi: instrumental BGM with beats | **V** Vocaloid: Vocaloid originals/covers |
+| | **E** Electric: EDM | **C** Classical: classical music |
+| | **Ep** Epic: epic music | **Ro** Rock: heavy electric guitars |
 
 Flairs: **Long** (automatic past 15 minutes) and **2nd** (Secondary).
+Tags sit on top of the category and don't change the playlist: **Pop** (really popular pop songs).
 
 ## How it works
 

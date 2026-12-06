@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bucketKey, bucketName, parseBucketKey, withAutoFlairs, normFlairs, chunkOf, CHUNKS,
+  bucketKey, bucketName, parseBucketKey, withAutoFlairs, normFlairs, normTags, chunkOf, CHUNKS,
   matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
 } from '../js/model.js';
 
@@ -59,8 +59,10 @@ test('filters', () => {
   const v = { t: 'Blue Bird', a: 'Ikimonogakari', d: 1000, c: 'song', s: 4, f: 'L' };
   const base = { cats: new Set(), stars: new Set(), long: 'any', secondary: 'any', minMin: null, maxMin: null, q: '' };
   assert.ok(matches(v, base));
-  assert.ok(matches(v, { ...base, cats: new Set(['song', 'pop']) }));
-  assert.ok(!matches(v, { ...base, cats: new Set(['pop']) }));
+  assert.ok(matches(v, { ...base, cats: new Set(['song', 'soft']) }));
+  assert.ok(!matches(v, { ...base, cats: new Set(['soft']) }));
+  assert.ok(!matches(v, { ...base, tags: new Set(['pop']) }));
+  assert.ok(matches({ ...v, g: ['pop'] }, { ...base, tags: new Set(['pop']) }));
   assert.ok(!matches(v, { ...base, stars: new Set([5]) }));
   assert.ok(!matches(v, { ...base, long: 'no' }));
   assert.ok(matches(v, { ...base, long: 'only' }));
@@ -68,6 +70,11 @@ test('filters', () => {
   assert.ok(matches(v, { ...base, q: 'bird ikimono' }));
   assert.ok(!matches(v, { ...base, q: 'red' }));
   assert.ok(!matches(v, { ...base, maxMin: 10 }));
+});
+
+test('normTags keeps known tags in order, once', () => {
+  assert.deepEqual(normTags(['pop', 'nope', 'pop']), ['pop']);
+  assert.deepEqual(normTags(undefined), []);
 });
 
 test('plain shuffle keeps every id', () => {
@@ -108,9 +115,10 @@ test('shuffle unheard prefers never-heard songs over recently cooled ones', () =
 });
 
 test('share hash round-trips', () => {
-  const flt = { cats: new Set(['song', 'pop']), stars: new Set([4, 5]), long: 'no', secondary: 'any', minMin: 2, maxMin: null, q: 'blue' };
+  const flt = { cats: new Set(['song', 'vocaloid']), tags: new Set(['pop']), stars: new Set([4, 5]), long: 'no', secondary: 'any', minMin: 2, maxMin: null, q: 'blue' };
   const back = hashToFilters('#' + filtersToHash(flt, { mode: 'unheard' }));
-  assert.deepEqual([...back.filters.cats], ['song', 'pop']);
+  assert.deepEqual([...back.filters.cats], ['song', 'vocaloid']);
+  assert.deepEqual([...back.filters.tags], ['pop']);
   assert.deepEqual([...back.filters.stars], [4, 5]);
   assert.equal(back.filters.long, 'no');
   assert.equal(back.filters.minMin, 2);

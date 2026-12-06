@@ -1,9 +1,9 @@
-import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=17';
+import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=18';
 import {
-  CATEGORIES, CAT_BY_ID, FLAIRS, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
+  CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-} from './model.js?v=17';
-import { Player, UNPLAYABLE } from './player.js?v=17';
+} from './model.js?v=18';
+import { Player, UNPLAYABLE } from './player.js?v=18';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -203,6 +203,8 @@ async function updateVideo(id, patch) {
   for (const k of ['c', 's', 'f']) {
     if (next[k] !== v[k]) args.push(new fs.FieldPath('v', id, k), next[k]);
   }
+  next.g = normTags(next.g);
+  if (next.g.join() !== normTags(v.g).join()) args.push(new fs.FieldPath('v', id, 'g'), next.g.length ? next.g : fs.deleteField());
   if (!args.length) return;
   args.push(new fs.FieldPath('v', id, 'u'), Date.now());
   try {
@@ -259,11 +261,19 @@ async function deleteSongs(ids) {
 // ---------------------------------------------------------------------------
 function buildFilterPanel() {
   const cats = $('catChips');
-  cats.replaceChildren(...CATEGORIES.map((c) => h('button', {
-    class: 'chip', type: 'button', 'aria-pressed': String(filters.cats.has(c.id)), title: c.hint,
-    dataset: { cat: c.id },
-    onclick: (e) => { toggle(filters.cats, c.id); e.currentTarget.setAttribute('aria-pressed', String(filters.cats.has(c.id))); changed(); },
-  }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name, h('span', { class: 'n' }))));
+  cats.replaceChildren(...CATEGORIES.flatMap((c, i) => [
+    i === 0 || CATEGORIES[i - 1].group !== c.group ? h('div', { class: 'chip-group' }, c.group) : null,
+    h('button', {
+      class: 'chip', type: 'button', 'aria-pressed': String(filters.cats.has(c.id)), title: c.hint,
+      dataset: { cat: c.id },
+      onclick: (e) => { toggle(filters.cats, c.id); e.currentTarget.setAttribute('aria-pressed', String(filters.cats.has(c.id))); changed(); },
+    }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name, h('span', { class: 'n' }))]).filter(Boolean));
+
+  $('tagChips').replaceChildren(...TAGS.map((t) => h('button', {
+    class: 'chip tag-chip', type: 'button', 'aria-pressed': String(filters.tags.has(t.id)), title: t.hint,
+    dataset: { tag: t.id },
+    onclick: (e) => { toggle(filters.tags, t.id); e.currentTarget.setAttribute('aria-pressed', String(filters.tags.has(t.id))); changed(); },
+  }, t.name, h('span', { class: 'n' }))));
 
   const stars = $('starChips');
   stars.replaceChildren(...[5, 4, 3, 2, 1].map((n) => h('button', {
@@ -313,7 +323,7 @@ for (const id of ['minMin', 'maxMin']) {
 }
 $('sort').addEventListener('change', () => { sortMode = $('sort').value; changed(); });
 $('resetBtn').addEventListener('click', () => {
-  filters.cats.clear(); filters.stars.clear();
+  filters.cats.clear(); filters.tags.clear(); filters.stars.clear();
   filters.long = 'any'; filters.secondary = 'any';
   filters.minMin = null; filters.maxMin = null; filters.q = '';
   filters.dead = 'hide';
@@ -333,11 +343,15 @@ function updateCounts() {
   const star = {};
   const noCat = { ...filters, cats: null };
   const noStar = { ...filters, stars: null };
+  const tag = {};
+  const noTag = { ...filters, tags: null };
   for (const v of lib) {
     if (matches(v, noCat)) cat[v.c] = (cat[v.c] || 0) + 1;
+    if (v.g && matches(v, noTag)) for (const t of v.g) tag[t] = (tag[t] || 0) + 1;
     if (matches(v, noStar)) star[v.s] = (star[v.s] || 0) + 1;
   }
-  for (const b of $('catChips').children) b.querySelector('.n').textContent = (cat[b.dataset.cat] || 0).toLocaleString();
+  for (const b of $('tagChips').children) b.querySelector('.n').textContent = (tag[b.dataset.tag] || 0).toLocaleString();
+  for (const b of $('catChips').querySelectorAll('[data-cat]')) b.querySelector('.n').textContent = (cat[b.dataset.cat] || 0).toLocaleString();
   for (const b of $('starChips').children) b.querySelector('.n').textContent = (star[b.dataset.star] || 0).toLocaleString();
   $('deadN').textContent = lib.reduce((n, v) => n + (v.z && !v.del ? 1 : 0), 0).toLocaleString();
   const alive = lib.filter((v) => !v.z && !v.del);
@@ -485,7 +499,8 @@ function card(v) {
       h('img', { src: thumb(v.id), alt: '', loading: 'lazy', decoding: 'async', onload: checkThumb(v.id) }),
       catEl,
       pending ? h('span', { class: 'pending', title: `Moves to "${bucketName(bucketKey(v))}" next time YouTube is open with the userscript` }, '⟳') : null,
-      h('span', { class: 'flairs' }, FLAIRS.filter((x) => f.includes(x.id)).map((x) => h('span', { class: 'flair', title: x.name }, x.id === 'L' ? 'Long' : '2nd'))),
+      h('span', { class: 'flairs' }, FLAIRS.filter((x) => f.includes(x.id)).map((x) => h('span', { class: 'flair', title: x.name }, x.id === 'L' ? 'Long' : '2nd')),
+        TAGS.filter((t) => (v.g || []).includes(t.id)).map((t) => h('span', { class: 'flair tag', title: t.hint }, t.name))),
       heard[v.id] ? h('span', { class: 'heard' }, `heard ${ago(heard[v.id])}`) : null,
       h('span', { class: 'dur' }, formatDuration(v.d)),
     ),
@@ -534,7 +549,7 @@ function openMenu(id, anchor) {
   menu.replaceChildren(
     h('h4', {}, 'Category'),
     h('div', { class: 'cat-grid' }, CATEGORIES.map((c) => h('button', {
-      type: 'button', 'aria-pressed': String(v.c === c.id),
+      type: 'button', 'aria-pressed': String(v.c === c.id), title: `${c.group}: ${c.hint}`,
       onclick: () => { updateVideo(id, { c: c.id }); closeMenu(); },
     }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name))),
     h('h4', {}, 'Flairs'),
@@ -548,6 +563,14 @@ function openMenu(id, anchor) {
         closeMenu();
       },
     }, fl.name))),
+    h('h4', {}, 'Tags'),
+    h('div', { class: 'flair-row' }, TAGS.map((t) => {
+      const on = (v.g || []).includes(t.id);
+      return h('button', {
+        type: 'button', 'aria-pressed': String(on), title: t.hint,
+        onclick: () => { updateVideo(id, { g: on ? (v.g || []).filter((x) => x !== t.id) : [...(v.g || []), t.id] }); closeMenu(); },
+      }, t.name);
+    })),
     h('div', { class: 'menu-foot' },
       h('a', { href: ytUrl(id), target: '_blank', rel: 'noopener' }, 'Open on YouTube ↗'),
       h('button', { type: 'button', class: 'menu-del', onclick: () => { closeMenu(); deleteSongs([id]); } }, '🗑 Delete from library')),
@@ -931,7 +954,8 @@ function renderNpRate() {
     h('button', { class: 'cat', 'data-c': v.c, type: 'button', title: 'Change category / flairs',
       onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, cat ? cat.short : '?'),
     starsEl(v),
-    h('span', { class: 'np-flairs' }, FLAIRS.filter((x) => (v.f || '').includes(x.id)).map((x) => x.id === 'L' ? 'Long' : '2nd').join(' · ')),
+    h('span', { class: 'np-flairs' }, [...FLAIRS.filter((x) => (v.f || '').includes(x.id)).map((x) => x.id === 'L' ? 'Long' : '2nd'),
+      ...TAGS.filter((t) => (v.g || []).includes(t.id)).map((t) => t.name)].join(' · ')),
     h('button', { class: v.r ? 'np-ok np-approve on' : 'np-approve', type: 'button', 'aria-pressed': String(!!v.r),
       title: v.r ? `Approved ${dayStr(v.r)}. Click to unapprove.` : 'Approve this rating as it is',
       onclick: () => setApproved(v.id, !v.r) }, v.r ? '✓ Approved' : '✅ Approve'),
@@ -1082,7 +1106,10 @@ $('bkStars').replaceChildren(h('option', { value: '' }, 'no change'), ...[5, 4, 
 $('bkCat').replaceChildren(h('option', { value: '' }, 'no change'), ...CATEGORIES.map((c) => h('option', { value: c.id }, c.name)));
 $('bkFlairs').replaceChildren(...FLAIRS.map((fl) => h('label', { class: 'field-inline', title: fl.hint }, fl.name,
   h('select', { id: `bkF${fl.id}`, onchange: () => updateSelBar() },
-    h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))));
+    h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))),
+  ...TAGS.map((t) => h('label', { class: 'field-inline', title: t.hint }, `${t.name} tag`,
+    h('select', { id: `bkT${t.id}`, onchange: () => updateSelBar() },
+      h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))));
 
 // The fields a song's edit would change ([] when it already matches).
 function bulkPatch(v, now) {
@@ -1099,6 +1126,13 @@ function bulkPatch(v, now) {
   }
   f = withAutoFlairs(f, v.d); // Long stays on anything over 15 minutes
   if (f !== normFlairs(v.f)) pairs.push(['f', f]);
+  let g = normTags(v.g);
+  for (const t of TAGS) {
+    const op = $(`bkT${t.id}`).value;
+    if (op === 'add') g = normTags([...g, t.id]);
+    if (op === 'remove') g = g.filter((x) => x !== t.id);
+  }
+  if (g.join() !== normTags(v.g).join()) pairs.push(['g', g.length ? g : fs.deleteField()]);
   if (pairs.length) pairs.push(['u', now]);
   return pairs;
 }
@@ -1122,6 +1156,9 @@ function updateSelBar() {
   const toApprove = songs.filter((v) => !v.r).length;
   $('selApprove').textContent = `✅ Approve ${toApprove.toLocaleString()}`;
   $('selApprove').disabled = !toApprove;
+  const toUnreview = songs.filter((v) => v.r).length;
+  $('selUnreview').textContent = `↺ Unreview ${toUnreview.toLocaleString()}`;
+  $('selUnreview').disabled = !toUnreview;
   $('selDelete').textContent = `🗑 Delete ${songs.length.toLocaleString()}`;
   $('selDelete').disabled = !songs.length;
 }
@@ -1136,12 +1173,26 @@ $('bkGo').addEventListener('click', async () => {
   const songs = selSongs().filter((v) => bulkPatch(v, now).length);
   if (!songs.length || !isOwner) return;
   const parts = [$('bkStars').value && '★'.repeat(Number($('bkStars').value)), $('bkCat').value && CAT_BY_ID[$('bkCat').value].name,
-    ...FLAIRS.map((fl) => $(`bkF${fl.id}`).value && `${$(`bkF${fl.id}`).value} ${fl.name}`)].filter(Boolean);
+    ...FLAIRS.map((fl) => $(`bkF${fl.id}`).value && `${$(`bkF${fl.id}`).value} ${fl.name}`),
+    ...TAGS.map((t) => $(`bkT${t.id}`).value && `${$(`bkT${t.id}`).value} ${t.name} tag`)].filter(Boolean);
   if (!confirm(`Change ${songs.length.toLocaleString()} songs: ${parts.join(', ')}? Approvals are kept.`)) return;
   $('bkGo').disabled = true;
   try {
     await writeSongs(songs, (v) => bulkPatch(v, now));
     toast(`Changed ${songs.length.toLocaleString()} songs.`);
+  } catch (e) {
+    toast(`Could not save: ${e.code || e.message}`);
+  }
+  updateSelBar();
+});
+$('selUnreview').addEventListener('click', async () => {
+  const songs = selSongs().filter((v) => v.r);
+  if (!songs.length || !isOwner) return;
+  if (!confirm(`Mark ${songs.length.toLocaleString()} songs as not reviewed? Their ratings stay; only the approval is cleared.`)) return;
+  try {
+    await writeSongs(songs, () => [['r', fs.deleteField()]]);
+    updateReviewUi();
+    toast(`${songs.length.toLocaleString()} songs marked not reviewed.`);
   } catch (e) {
     toast(`Could not save: ${e.code || e.message}`);
   }

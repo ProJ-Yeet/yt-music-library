@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=17">
-  <script type="module" src="js/app.js?v=17"></script>
+  <link rel="stylesheet" href="style.css?v=18">
+  <script type="module" src="js/app.js?v=18"></script>
 </head>
 <body>
   <header class="top">
@@ -32,6 +32,11 @@
       <section>
         <h3>Category</h3>
         <div id="catChips" class="chips"></div>
+      </section>
+
+      <section>
+        <h3>Tags</h3>
+        <div id="tagChips" class="chips"></div>
       </section>
 
       <section>
@@ -114,6 +119,7 @@
           <span id="bkFlairs" class="sel-flairs"></span>
           <button id="bkGo" type="button" class="btn primary small">Change</button>
           <button id="selApprove" type="button" class="btn small">✅ Approve</button>
+          <button id="selUnreview" type="button" class="btn small" title="Clear the approval so these songs count as not reviewed again">↺ Unreview</button>
           <button id="selDelete" type="button" class="btn small danger">🗑 Delete</button>
         </div>
         <p class="muted sel-hint">Click songs to select them, shift-click for a range. The selection stays when you change the filters, so you can combine them.</p>
