@@ -1,9 +1,9 @@
-import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=18';
+import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=19';
 import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-} from './model.js?v=18';
-import { Player, UNPLAYABLE } from './player.js?v=18';
+} from './model.js?v=19';
+import { Player, UNPLAYABLE } from './player.js?v=19';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -109,6 +109,18 @@ function rebuild() {
   }
   lib = [...byId.values()];
   for (const v of lib) if (!randomKey.has(v.id)) randomKey.set(v.id, Math.random());
+  // Songs waiting in the review playlists (published by the userscript):
+  // playable and ratable, but not part of the library (or the grid) yet.
+  staged = {};
+  for (const [key, st] of Object.entries(meta.stage || {})) {
+    staged[key] = [];
+    for (const it of (st && st.items) || []) {
+      if (byId.has(it.id)) continue; // rated already (or a dead record: left alone)
+      byId.set(it.id, { id: it.id, t: it.t || '', a: it.a || '', d: it.d || 0, c: '', s: 0, f: '', staged: key, sp: st.pl });
+      staged[key].push(it.id);
+    }
+  }
+  updateStageUi();
   render({ keep: true });
   refreshQueueList();
   renderNpRate();
@@ -125,6 +137,7 @@ function setLive(fromServer) {
 }
 
 let metaJson = '';
+let staged = {}; // stage key → ids still to review
 fs.onSnapshot(metaRef, { includeMetadataChanges: true }, (snap) => {
   setLive(!snap.metadata.fromCache);
   const json = JSON.stringify(snap.exists() ? snap.data() : {});
@@ -137,7 +150,7 @@ fs.onSnapshot(metaRef, { includeMetadataChanges: true }, (snap) => {
   }
   claimOwner();
   updateOwner();
-  render({ keep: true });
+  scheduleRebuild(); // the review playlists live in meta.stage
 }, (err) => showNotice(`Could not load the library (${err.code || err.message}).`));
 
 for (let i = 0; i < CHUNKS; i++) {
@@ -175,6 +188,20 @@ function updateOwner() {
   $('ownerBadge').hidden = !isOwner;
   if (user && meta.ownerUid && !isOwner) $('signInBtn').title = 'Signed in (view only)';
   if (was !== isOwner) render({ keep: true });
+  updateStageUi();
+}
+
+// ♻ Replacements / 🆕 New batch: play a review playlist; rating a song adds it.
+const STAGE_BTN = { rep: ['stageRepBtn', '♻ Replacements'], batch: ['stageBatchBtn', '🆕 New batch'] };
+function updateStageUi() {
+  for (const [key, [btn, label]] of Object.entries(STAGE_BTN)) {
+    const n = (staged[key] || []).length;
+    $(btn).hidden = !isOwner || !n;
+    $(btn).textContent = `${label} (${n.toLocaleString()})`;
+  }
+}
+for (const [key, [btn]] of Object.entries(STAGE_BTN)) {
+  $(btn).addEventListener('click', () => startQueue((staged[key] || []).slice(), `stage-${key}`));
 }
 
 $('signInBtn').addEventListener('click', async () => {
@@ -189,6 +216,7 @@ $('signInBtn').addEventListener('click', async () => {
 async function updateVideo(id, patch) {
   const v = byId.get(id);
   if (!v || !isOwner) return;
+  if (v.staged) return addStaged(v, patch);
   // Setting a rating during a review run (even to the same value) counts as judged: tick it.
   if (review && !v.r && (review.listened[id] || review.ids.includes(id))) {
     apTicks.set(id, true);
@@ -209,6 +237,26 @@ async function updateVideo(id, patch) {
   args.push(new fs.FieldPath('v', id, 'u'), Date.now());
   try {
     await fs.updateDoc(fs.doc(db, 'library', chunkDocId(chunkOf(id))), ...args);
+  } catch (e) {
+    toast(`Could not save: ${e.code || e.message}`);
+  }
+}
+
+// A song from a review playlist, rated for the first time: it joins the
+// library with p = that playlist, so the userscript's next sync files it into
+// its rating's playlist and takes it out of the review playlist. A dead song
+// it was staged to replace (z.rep) is dropped from the dead list.
+async function addStaged(v, patch) {
+  const now = Date.now();
+  const d = v.d || Math.round((player.yt && player.id === v.id && player.yt.getDuration && player.yt.getDuration()) || 0);
+  const rec = { t: v.t, a: v.a, d, c: patch.c || 'song', s: patch.s || 3, f: withAutoFlairs(normFlairs(patch.f), d), x: now, u: now, p: v.sp };
+  const g = normTags(patch.g);
+  if (g.length) rec.g = g;
+  try {
+    await fs.updateDoc(fs.doc(db, 'library', chunkDocId(chunkOf(v.id))), new fs.FieldPath('v', v.id), rec);
+    const replaced = lib.filter((x) => x.z && x.z.rep === v.id);
+    if (replaced.length) await writeSongs(replaced, () => [[null, fs.deleteField()]]);
+    toast(`Added to the library as ${'★'.repeat(rec.s)} ${CAT_BY_ID[rec.c].name}${replaced.length ? ' (replaces a dead song)' : ''}.`);
   } catch (e) {
     toast(`Could not save: ${e.code || e.message}`);
   }
@@ -269,12 +317,6 @@ function buildFilterPanel() {
       onclick: (e) => { toggle(filters.cats, c.id); e.currentTarget.setAttribute('aria-pressed', String(filters.cats.has(c.id))); changed(); },
     }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name, h('span', { class: 'n' }))]).filter(Boolean));
 
-  $('tagChips').replaceChildren(...TAGS.map((t) => h('button', {
-    class: 'chip tag-chip', type: 'button', 'aria-pressed': String(filters.tags.has(t.id)), title: t.hint,
-    dataset: { tag: t.id },
-    onclick: (e) => { toggle(filters.tags, t.id); e.currentTarget.setAttribute('aria-pressed', String(filters.tags.has(t.id))); changed(); },
-  }, t.name, h('span', { class: 'n' }))));
-
   const stars = $('starChips');
   stars.replaceChildren(...[5, 4, 3, 2, 1].map((n) => h('button', {
     class: 'chip star-chip', type: 'button', 'aria-pressed': String(filters.stars.has(n)), dataset: { star: n },
@@ -283,6 +325,7 @@ function buildFilterPanel() {
 
   seg($('longSeg'), 'long');
   seg($('secSeg'), 'secondary');
+  seg($('popSeg'), 'pop');
   seg($('revSeg'), 'reviewed');
 
   $('q').value = filters.q;
@@ -323,8 +366,8 @@ for (const id of ['minMin', 'maxMin']) {
 }
 $('sort').addEventListener('change', () => { sortMode = $('sort').value; changed(); });
 $('resetBtn').addEventListener('click', () => {
-  filters.cats.clear(); filters.tags.clear(); filters.stars.clear();
-  filters.long = 'any'; filters.secondary = 'any';
+  filters.cats.clear(); filters.stars.clear();
+  filters.long = 'any'; filters.secondary = 'any'; filters.pop = 'any';
   filters.minMin = null; filters.maxMin = null; filters.q = '';
   filters.dead = 'hide';
   filters.reviewed = 'any';
@@ -343,14 +386,10 @@ function updateCounts() {
   const star = {};
   const noCat = { ...filters, cats: null };
   const noStar = { ...filters, stars: null };
-  const tag = {};
-  const noTag = { ...filters, tags: null };
   for (const v of lib) {
     if (matches(v, noCat)) cat[v.c] = (cat[v.c] || 0) + 1;
-    if (v.g && matches(v, noTag)) for (const t of v.g) tag[t] = (tag[t] || 0) + 1;
     if (matches(v, noStar)) star[v.s] = (star[v.s] || 0) + 1;
   }
-  for (const b of $('tagChips').children) b.querySelector('.n').textContent = (tag[b.dataset.tag] || 0).toLocaleString();
   for (const b of $('catChips').querySelectorAll('[data-cat]')) b.querySelector('.n').textContent = (cat[b.dataset.cat] || 0).toLocaleString();
   for (const b of $('starChips').children) b.querySelector('.n').textContent = (star[b.dataset.star] || 0).toLocaleString();
   $('deadN').textContent = lib.reduce((n, v) => n + (v.z && !v.del ? 1 : 0), 0).toLocaleString();
@@ -467,7 +506,7 @@ const dayStr = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : '');
 function deadInfo(v) {
   const z = v.z || {};
   return h('div', { class: 'deadinfo' },
-    h('div', {}, `🪦 ${dayStr(z.at)} · ${z.why || 'unavailable'}`),
+    h('div', {}, `🪦 ${dayStr(z.at)} · ${z.why || 'unavailable'}`, z.rep ? h('span', { title: 'A replacement waits in ♻ Replacements' }, ' · ♻ replacement staged') : null),
     h('div', {}, `was in ${playlistName(z.pl, z.pn) || '?'} · `,
       h('a', { href: searchUrl(v), target: '_blank', rel: 'noopener' }, 'find another upload ↗'), ' · ',
       h('a', { href: ytUrl(v.id), target: '_blank', rel: 'noopener' }, 'old link'),
@@ -562,9 +601,7 @@ function openMenu(id, anchor) {
         updateVideo(id, { f: nf });
         closeMenu();
       },
-    }, fl.name))),
-    h('h4', {}, 'Tags'),
-    h('div', { class: 'flair-row' }, TAGS.map((t) => {
+    }, fl.name)), TAGS.map((t) => {
       const on = (v.g || []).includes(t.id);
       return h('button', {
         type: 'button', 'aria-pressed': String(on), title: t.hint,
@@ -764,7 +801,8 @@ function markHeard() {
   updateSummary();
 }
 
-const MODE_LABEL = { play: 'In order', shuffle: 'Shuffled', unheard: 'Shuffle unheard', pick: 'From your pick', review: '🎧 Review run' };
+const MODE_LABEL = { play: 'In order', shuffle: 'Shuffled', unheard: 'Shuffle unheard', pick: 'From your pick', review: '🎧 Review run',
+  'stage-rep': '♻ Replacements', 'stage-batch': '🆕 New batch' };
 function startQueue(ids, mode, i = 0) {
   if (!ids.length) { toast('Nothing to play with these filters.'); return; }
   queue = { ids, i, mode, hash: filtersToHash(filters, { sort: sortMode !== 'added' ? sortMode : '' }) };
@@ -950,6 +988,16 @@ function renderNpRate() {
   const v = id && byId.get(id);
   if (!isOwner || !v) { box.hidden = true; return; }
   const cat = CAT_BY_ID[v.c];
+  if (v.staged) {
+    const dead = lib.find((x) => x.z && x.z.rep === v.id);
+    box.replaceChildren(
+      h('button', { class: 'cat', type: 'button', title: 'Not in the library yet: pick a category (or stars) to add it',
+        onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, '+'),
+      starsEl(v),
+      h('span', { class: 'np-flairs' }, dead ? `replaces "${dead.t}"` : 'not rated yet'));
+    box.hidden = false;
+    return;
+  }
   box.replaceChildren(...[
     h('button', { class: 'cat', 'data-c': v.c, type: 'button', title: 'Change category / flairs',
       onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, cat ? cat.short : '?'),
@@ -1107,7 +1155,7 @@ $('bkCat').replaceChildren(h('option', { value: '' }, 'no change'), ...CATEGORIE
 $('bkFlairs').replaceChildren(...FLAIRS.map((fl) => h('label', { class: 'field-inline', title: fl.hint }, fl.name,
   h('select', { id: `bkF${fl.id}`, onchange: () => updateSelBar() },
     h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))),
-  ...TAGS.map((t) => h('label', { class: 'field-inline', title: t.hint }, `${t.name} tag`,
+  ...TAGS.map((t) => h('label', { class: 'field-inline', title: t.hint }, t.name,
     h('select', { id: `bkT${t.id}`, onchange: () => updateSelBar() },
       h('option', { value: '' }, 'no change'), h('option', { value: 'add' }, 'add'), h('option', { value: 'remove' }, 'remove')))));
 
@@ -1174,7 +1222,7 @@ $('bkGo').addEventListener('click', async () => {
   if (!songs.length || !isOwner) return;
   const parts = [$('bkStars').value && '★'.repeat(Number($('bkStars').value)), $('bkCat').value && CAT_BY_ID[$('bkCat').value].name,
     ...FLAIRS.map((fl) => $(`bkF${fl.id}`).value && `${$(`bkF${fl.id}`).value} ${fl.name}`),
-    ...TAGS.map((t) => $(`bkT${t.id}`).value && `${$(`bkT${t.id}`).value} ${t.name} tag`)].filter(Boolean);
+    ...TAGS.map((t) => $(`bkT${t.id}`).value && `${$(`bkT${t.id}`).value} ${t.name}`)].filter(Boolean);
   if (!confirm(`Change ${songs.length.toLocaleString()} songs: ${parts.join(', ')}? Approvals are kept.`)) return;
   $('bkGo').disabled = true;
   try {

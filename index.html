@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=18">
-  <script type="module" src="js/app.js?v=18"></script>
+  <link rel="stylesheet" href="style.css?v=19">
+  <script type="module" src="js/app.js?v=19"></script>
 </head>
 <body>
   <header class="top">
@@ -35,11 +35,6 @@
       </section>
 
       <section>
-        <h3>Tags</h3>
-        <div id="tagChips" class="chips"></div>
-      </section>
-
-      <section>
         <h3>Stars</h3>
         <div id="starChips" class="chips"></div>
       </section>
@@ -50,8 +45,13 @@
       </section>
 
       <section>
-        <h3>Secondary</h3>
+        <h3 title="Has parts most listeners might not enjoy: an acquired taste">Secondary</h3>
         <div id="secSeg" class="seg" role="radiogroup" aria-label="Secondary"></div>
+      </section>
+
+      <section>
+        <h3 title="Really popular pop songs">Pop</h3>
+        <div id="popSeg" class="seg" role="radiogroup" aria-label="Pop"></div>
       </section>
 
       <section id="revSection" hidden>
@@ -96,6 +96,8 @@
           <button id="playBtn" class="btn primary">▶ Play</button>
           <button id="shuffleBtn" class="btn">🔀 Shuffle</button>
           <button id="unheardBtn" class="btn" title="Skips songs you heard recently; the rest are shuffled, favouring ones you have not heard for longest">✨ Shuffle unheard</button>
+          <button id="stageRepBtn" class="btn" hidden title="Play the replacements staged for dead songs; rating one adds it to the library">♻ Replacements</button>
+          <button id="stageBatchBtn" class="btn" hidden title="Play the new batch waiting for review; rating one adds it to the library">🆕 New batch</button>
           <button id="reviewBtn" class="btn" hidden title="Your own pass over the ratings: these songs, shuffled once, each played once. Approve the ones you have heard in bulk.">🎧 Review run</button>
           <button id="bulkBtn" class="btn ghost" hidden aria-pressed="false" title="Select songs (by hand, all that match the filters, or by channel), then change, approve or delete them together">✏️ Bulk edit</button>
           <button id="ytBtn" class="btn ghost" title="Opens the first 50 as a temporary playlist on YouTube">Open on YouTube</button>

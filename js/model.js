@@ -18,7 +18,7 @@ export const CATEGORIES = [
 ];
 export const CAT_BY_ID = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
-// Tags sit on top of the category (v.g, an array of tag ids). Unlike
+// Tags (v.g, an array of tag ids) show and filter like flairs, but unlike
 // flairs they do not decide the YouTube playlist.
 export const TAGS = [
   { id: 'pop', name: 'Pop', hint: 'Really popular pop songs' },
@@ -31,7 +31,7 @@ export function normTags(g) {
 // Flairs are single letters stored together in `f`, always sorted.
 export const FLAIRS = [
   { id: 'L', name: 'Long', hint: 'Longer than 15 minutes' },
-  { id: 'S', name: 'Secondary', hint: 'Second-tier pick' },
+  { id: 'S', name: 'Secondary', hint: 'Has parts most listeners might not enjoy: an acquired taste' },
 ];
 export const LONG_SECONDS = 15 * 60;
 
@@ -89,7 +89,9 @@ export function matches(v, flt) {
   if (flt.reviewed === 'only' && !v.r) return false;
   if (flt.reviewed === 'no' && v.r) return false;
   if (flt.cats && flt.cats.size && !flt.cats.has(v.c)) return false;
-  if (flt.tags && flt.tags.size && !(v.g || []).some((t) => flt.tags.has(t))) return false;
+  const pop = (v.g || []).includes('pop');
+  if (flt.pop === 'only' && !pop) return false;
+  if (flt.pop === 'no' && pop) return false;
   if (flt.stars && flt.stars.size && !flt.stars.has(v.s)) return false;
   const f = v.f || '';
   if (flt.long === 'only' && !f.includes('L')) return false;
@@ -170,7 +172,7 @@ export function shuffleUnheard(ids, heard, { now = Date.now(), cooldownDays = 7,
 export function filtersToHash(flt, extra = {}) {
   const p = new URLSearchParams();
   if (flt.cats && flt.cats.size) p.set('c', [...flt.cats].join(','));
-  if (flt.tags && flt.tags.size) p.set('t', [...flt.tags].join(','));
+  if (flt.pop && flt.pop !== 'any') p.set('pop', flt.pop);
   if (flt.stars && flt.stars.size) p.set('s', [...flt.stars].sort().join(','));
   if (flt.long && flt.long !== 'any') p.set('long', flt.long);
   if (flt.secondary && flt.secondary !== 'any') p.set('sec', flt.secondary);
@@ -189,7 +191,7 @@ export function hashToFilters(hash) {
   return {
     filters: {
       cats: new Set((p.get('c') || '').split(',').filter((c) => CAT_BY_ID[c])),
-      tags: new Set((p.get('t') || '').split(',').filter((t) => TAGS.some((x) => x.id === t))),
+      pop: ['only', 'no'].includes(p.get('pop')) ? p.get('pop') : 'any',
       stars: new Set((p.get('s') || '').split(',').map(Number).filter((n) => n >= 1 && n <= 5)),
       long: ['only', 'no'].includes(p.get('long')) ? p.get('long') : 'any',
       secondary: ['only', 'no'].includes(p.get('sec')) ? p.get('sec') : 'any',

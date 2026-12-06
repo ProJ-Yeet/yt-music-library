@@ -90,8 +90,9 @@ everyone gets their own.
 | | **E** Electric: EDM | **C** Classical: classical music |
 | | **Ep** Epic: epic music | **Ro** Rock: heavy electric guitars |
 
-Flairs: **Long** (automatic past 15 minutes) and **2nd** (Secondary).
-Tags sit on top of the category and don't change the playlist: **Pop** (really popular pop songs).
+Flairs: **Long** (automatic past 15 minutes), **2nd** (Secondary: has parts most listeners might not
+enjoy, an acquired taste) and **Pop** (really popular pop songs). Long and Secondary pick the YouTube
+playlist; Pop only shows and filters.
 
 ## How it works
 

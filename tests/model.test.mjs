@@ -61,8 +61,9 @@ test('filters', () => {
   assert.ok(matches(v, base));
   assert.ok(matches(v, { ...base, cats: new Set(['song', 'soft']) }));
   assert.ok(!matches(v, { ...base, cats: new Set(['soft']) }));
-  assert.ok(!matches(v, { ...base, tags: new Set(['pop']) }));
-  assert.ok(matches({ ...v, g: ['pop'] }, { ...base, tags: new Set(['pop']) }));
+  assert.ok(!matches(v, { ...base, pop: 'only' }));
+  assert.ok(matches({ ...v, g: ['pop'] }, { ...base, pop: 'only' }));
+  assert.ok(!matches({ ...v, g: ['pop'] }, { ...base, pop: 'no' }));
   assert.ok(!matches(v, { ...base, stars: new Set([5]) }));
   assert.ok(!matches(v, { ...base, long: 'no' }));
   assert.ok(matches(v, { ...base, long: 'only' }));
@@ -115,10 +116,10 @@ test('shuffle unheard prefers never-heard songs over recently cooled ones', () =
 });
 
 test('share hash round-trips', () => {
-  const flt = { cats: new Set(['song', 'vocaloid']), tags: new Set(['pop']), stars: new Set([4, 5]), long: 'no', secondary: 'any', minMin: 2, maxMin: null, q: 'blue' };
+  const flt = { cats: new Set(['song', 'vocaloid']), pop: 'only', stars: new Set([4, 5]), long: 'no', secondary: 'any', minMin: 2, maxMin: null, q: 'blue' };
   const back = hashToFilters('#' + filtersToHash(flt, { mode: 'unheard' }));
   assert.deepEqual([...back.filters.cats], ['song', 'vocaloid']);
-  assert.deepEqual([...back.filters.tags], ['pop']);
+  assert.equal(back.filters.pop, 'only');
   assert.deepEqual([...back.filters.stars], [4, 5]);
   assert.equal(back.filters.long, 'no');
   assert.equal(back.filters.minMin, 2);
