@@ -644,8 +644,12 @@ const player = new Player($('ytmount'), {
     if (UNPLAYABLE.has(code) && id) {
       unplayable.add(id);
       reportDead(id, `e${code}`);
-      if (queue.mode === 'review') noteListened(id, 'unplayable');
-      toast('This one can’t play outside YouTube, skipping. (Open it on YouTube from its card menu.)');
+      if (moveToEnd(id)) {
+        toast('This one can’t play here right now, moved it to the end of the list.');
+      } else {
+        if (queue.mode === 'review') noteListened(id, 'unplayable');
+        toast('This one can’t play outside YouTube, skipping. (Open it on YouTube from its card menu.)');
+      }
       setTimeout(next, 1200);
     }
   },
@@ -655,9 +659,29 @@ const player = new Player($('ytmount'), {
     if (userPaused) return;
     if (stuckTries++ === 0) { toast('Stuck loading, retrying…'); player.rebuild(); }
     else if (++stuckSongs >= 3) { toast('Several songs in a row would not start. Press ⏯ to try again.'); userPaused = true; }
-    else { toast('Still stuck, skipping to the next song.'); next(); }
+    else {
+      const id = queue && queue.ids[queue.i];
+      toast(id && moveToEnd(id) ? 'Still stuck, moved it to the end of the list.' : 'Still stuck, skipping to the next song.');
+      next();
+    }
   },
 });
+// A song that will not play goes to the end of the queue, once per queue, so
+// it gets another try later. Returns false when it already had that try.
+let movedToEnd = new Set();
+function moveToEnd(id) {
+  if (!queue || movedToEnd.has(id) || queue.ids[queue.i] !== id) return false;
+  movedToEnd.add(id);
+  if (queue.mode === 'review' && review) {
+    requeueReview([id]); // the run keeps its order; the song comes round again at the end
+  } else {
+    queue.ids.splice(queue.i, 1);
+    queue.ids.push(id);
+    queue.i--; // next() steps onto the song that slid into this spot
+    saveQueue();
+  }
+  return true;
+}
 let stuckTries = 0;
 let stuckSongs = 0; // in a row; a song that really plays resets it
 
@@ -806,6 +830,7 @@ const MODE_LABEL = { play: 'In order', shuffle: 'Shuffled', unheard: 'Shuffle un
 function startQueue(ids, mode, i = 0) {
   if (!ids.length) { toast('Nothing to play with these filters.'); return; }
   queue = { ids, i, mode, hash: filtersToHash(filters, { sort: sortMode !== 'added' ? sortMode : '' }) };
+  movedToEnd = new Set();
   saveQueue();
   playCurrent();
 }
