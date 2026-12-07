@@ -16,8 +16,8 @@ function loadApi() {
 }
 
 // Error codes: 2 bad id, 5 HTML5 error, 100 removed/private,
-// 101/150/153 embedding not allowed (often region or label restrictions).
-export const UNPLAYABLE = new Set([2, 5, 100, 101, 150, 153]);
+// 101/150/151/152/153 embedding not allowed (often region or label restrictions).
+export const UNPLAYABLE = new Set([2, 5, 100, 101, 150, 151, 152, 153]);
 
 // A song that has not moved for this long while it should be playing is
 // stuck: usually the embed waiting on an ad that an ad blocker removed (it

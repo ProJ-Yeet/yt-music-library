@@ -3,7 +3,7 @@ import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
 } from './model.js?v=19';
-import { Player, UNPLAYABLE } from './player.js?v=19';
+import { Player, UNPLAYABLE } from './player.js?v=21';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -907,11 +907,10 @@ function refreshQueueList() {
   const ol = $('queueList');
   if (ol.hidden || !queue) return;
   const start = queue.i;
-  ol.start = start + 1;
   ol.replaceChildren(...queue.ids.slice(start, start + 50).map((id, k) => {
     const v = byId.get(id);
     return h('li', { class: k === 0 ? 'cur' : '', onclick: () => { queue.i = start + k; saveQueue(); playCurrent(); } },
-      v ? `${v.t} — ${v.a || ''}` : id);
+      h('span', { class: 'qn' }, `${start + k + 1}.`), v ? `${v.t} — ${v.a || ''}` : id);
   }));
 }
 

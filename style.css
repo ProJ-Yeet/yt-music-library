@@ -252,7 +252,8 @@ main { min-width: 0; }
 .np-meta { color: var(--muted); font-size: 13px; }
 .dock-controls { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .mode-label { font-size: 12px; color: var(--muted); margin: 0 8px; }
-.queue { margin: 0; padding: 0 0 0 26px; max-height: 120px; overflow: auto; font-size: 13px; }
+.queue { margin: 0; padding: 0; list-style: none; max-height: 120px; overflow: auto; font-size: 13px; }
+.queue .qn { display: inline-block; min-width: 3.2em; margin-right: 6px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .queue li { padding: 2px 0; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .queue li.cur { color: var(--accent); font-weight: 700; }
 
