@@ -1016,7 +1016,21 @@ function renderNpRate() {
     type: 'button', class: 'np-cat', 'aria-pressed': String(v.c === c.id), title: `${c.group}: ${c.hint}`,
     onclick: () => { if (v.c !== c.id) updateVideo(v.id, { c: c.id }); },
   }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name)));
-  const more = h('button', { class: 'np-approve', type: 'button', title: 'Flairs, tags, open on YouTube, delete',
+  // Flairs and tags as toggles, highlighted when on (same rules as the menu).
+  const f = v.f || '';
+  const longAuto = (v.d || 0) > 15 * 60;
+  if (!v.staged) cats.append(h('span', { class: 'np-sep' }),
+    ...FLAIRS.map((fl) => h('button', {
+      type: 'button', class: 'np-cat', 'aria-pressed': String(f.includes(fl.id) || (fl.id === 'L' && longAuto)), disabled: fl.id === 'L' && longAuto,
+      title: fl.id === 'L' && longAuto ? 'Over 15 minutes, so always Long' : fl.hint,
+      onclick: () => updateVideo(v.id, { f: f.includes(fl.id) ? f.replace(fl.id, '') : f + fl.id }),
+    }, fl.name)),
+    ...TAGS.map((t) => {
+      const on = (v.g || []).includes(t.id);
+      return h('button', { type: 'button', class: 'np-cat', 'aria-pressed': String(on), title: t.hint,
+        onclick: () => updateVideo(v.id, { g: on ? (v.g || []).filter((x) => x !== t.id) : [...(v.g || []), t.id] }) }, t.name);
+    }));
+  const more = h('button', { class: 'np-approve', type: 'button', title: 'Open on YouTube, delete',
     onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, '⋯');
   if (v.staged) {
     const dead = lib.find((x) => x.z && x.z.rep === v.id);
@@ -1029,8 +1043,6 @@ function renderNpRate() {
   }
   box.replaceChildren(...[
     starsEl(v),
-    h('span', { class: 'np-flairs' }, [...FLAIRS.filter((x) => (v.f || '').includes(x.id)).map((x) => x.id === 'L' ? 'Long' : '2nd'),
-      ...TAGS.filter((t) => (v.g || []).includes(t.id)).map((t) => t.name)].join(' · ')),
     h('button', { class: v.r ? 'np-ok np-approve on' : 'np-approve', type: 'button', 'aria-pressed': String(!!v.r),
       title: v.r ? `Approved ${dayStr(v.r)}. Click to unapprove.` : 'Approve this rating as it is',
       onclick: () => setApproved(v.id, !v.r) }, v.r ? '✓ Approved' : '✅ Approve'),
