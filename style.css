@@ -292,6 +292,14 @@ dialog h3 { margin: 16px 0 4px; font-size: 14px; }
 .np-rate .cat { cursor: pointer; }
 .np-rate .stars { padding: 0; }
 .np-flairs { font-size: 12px; color: var(--muted); }
+.np-cats { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+.np-cat {
+  display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; padding: 2px 8px 2px 2px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--muted); cursor: pointer; opacity: .7;
+}
+.np-cat .cat { min-width: 22px; height: 18px; font-size: 11px; padding: 0 4px; border-radius: 6px; }
+.np-cat:hover { opacity: 1; color: var(--text); }
+.np-cat[aria-pressed="true"] { opacity: 1; color: var(--text); font-weight: 700; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
 .np-ok { font-size: 12px; color: var(--accent); }
 .np-approve { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; cursor: pointer; }
 .np-approve.on { border-color: var(--accent); color: var(--accent); background: transparent; }

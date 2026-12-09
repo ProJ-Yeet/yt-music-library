@@ -1011,26 +1011,30 @@ function renderNpRate() {
   const id = queue && queue.ids[queue.i];
   const v = id && byId.get(id);
   if (!isOwner || !v) { box.hidden = true; return; }
-  const cat = CAT_BY_ID[v.c];
+  // Every category, the current one highlighted: one click changes it.
+  const cats = h('div', { class: 'np-cats' }, CATEGORIES.map((c) => h('button', {
+    type: 'button', class: 'np-cat', 'aria-pressed': String(v.c === c.id), title: `${c.group}: ${c.hint}`,
+    onclick: () => { if (v.c !== c.id) updateVideo(v.id, { c: c.id }); },
+  }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name)));
+  const more = h('button', { class: 'np-approve', type: 'button', title: 'Flairs, tags, open on YouTube, delete',
+    onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, '⋯');
   if (v.staged) {
     const dead = lib.find((x) => x.z && x.z.rep === v.id);
     box.replaceChildren(
-      h('button', { class: 'cat', type: 'button', title: 'Not in the library yet: pick a category (or stars) to add it',
-        onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, '+'),
       starsEl(v),
-      h('span', { class: 'np-flairs' }, dead ? `replaces "${dead.t}"` : 'not rated yet'));
+      h('span', { class: 'np-flairs' }, dead ? `replaces "${dead.t}" · ` : '', 'not in the library yet: pick a category or stars'),
+      more, cats);
     box.hidden = false;
     return;
   }
   box.replaceChildren(...[
-    h('button', { class: 'cat', 'data-c': v.c, type: 'button', title: 'Change category / flairs',
-      onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, cat ? cat.short : '?'),
     starsEl(v),
     h('span', { class: 'np-flairs' }, [...FLAIRS.filter((x) => (v.f || '').includes(x.id)).map((x) => x.id === 'L' ? 'Long' : '2nd'),
       ...TAGS.filter((t) => (v.g || []).includes(t.id)).map((t) => t.name)].join(' · ')),
     h('button', { class: v.r ? 'np-ok np-approve on' : 'np-approve', type: 'button', 'aria-pressed': String(!!v.r),
       title: v.r ? `Approved ${dayStr(v.r)}. Click to unapprove.` : 'Approve this rating as it is',
       onclick: () => setApproved(v.id, !v.r) }, v.r ? '✓ Approved' : '✅ Approve'),
+    more, cats,
   ]);
   box.hidden = false;
 }
