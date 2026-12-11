@@ -89,6 +89,13 @@ export class Player {
       const s = ok ? this.yt.getPlayerState() : -1;
       // Paused (2), ended (0) or cued (5) is not stuck; playing only counts when time moves.
       if (s === 2 || s === 0 || s === 5 || (s === 1 && t !== lastT)) lastMove = Date.now();
+      // Some embeds (Shorts) loop back to 0:00 instead of reporting "ended": treat the wrap as the end.
+      const dur = ok ? this.yt.getDuration() || 0 : 0;
+      if (s === 1 && dur > 0 && lastT >= dur - 2 && t < 1.5 && this.cb.onEnded) {
+        lastT = -1;
+        this.cb.onEnded();
+        return;
+      }
       lastT = t;
       if (Date.now() - lastMove > STUCK_MS && this.cb.onStuck) {
         lastMove = Date.now();

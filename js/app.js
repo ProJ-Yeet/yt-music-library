@@ -3,7 +3,7 @@ import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
 } from './model.js?v=19';
-import { Player, UNPLAYABLE } from './player.js?v=21';
+import { Player, UNPLAYABLE } from './player.js?v=24';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -894,7 +894,7 @@ function next() {
   let i = queue.i + 1;
   // A review run plays each song once: skip ones approved or dead meanwhile.
   if (queue.mode === 'review') {
-    while (i < queue.ids.length && reviewDone(queue.ids[i])) i++;
+    while (i < queue.ids.length && (reviewDone(queue.ids[i]) || queue.ids[i] === queue.ids[queue.i])) i++;
   }
   if (i < queue.ids.length) { queue.i = i; saveQueue(); playCurrent(); }
   else toast(queue.mode === 'review' ? 'End of the review run. Approve what you heard with ✅.' : 'End of the list.');
