@@ -292,7 +292,27 @@ dialog h3 { margin: 16px 0 4px; font-size: 14px; }
 .np-rate .cat { cursor: pointer; }
 .np-rate .stars { padding: 0; }
 .np-flairs { font-size: 12px; color: var(--muted); }
-.np-cats { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+/* One 8-column grid: Vocal (3) + Misc (5) on top, Instrumental (5) + Tags (3)
+   below. Sized to content, so the 1fr tracks all come out as wide as the
+   widest chip; each box borrows the tracks it spans through subgrid. */
+.np-cats { flex-basis: 100%; }
+/* The frame is an outline, not padding+border: subgrid would take padding out
+   of the edge tracks and make the outer chips narrower. */
+.np-grid { width: max-content; display: grid; gap: 12px 14px; grid-template-columns: repeat(8, 1fr); padding: 5px; }
+.np-box {
+  display: grid; grid-template-columns: subgrid; column-gap: 14px;
+  outline: 1px solid var(--line); outline-offset: 4px; border-radius: 6px;
+}
+.np-box[data-box="Vocal"] { grid-column: 1 / span 3; grid-row: 1; }
+.np-box[data-box="Misc"] { grid-column: 4 / span 5; grid-row: 1; }
+.np-box[data-box="Instrumental"] { grid-column: 1 / span 5; grid-row: 2; }
+.np-box[data-box="Tags"] { grid-column: 6 / span 3; grid-row: 2; }
+.np-box .np-cat { white-space: nowrap; }
+.np-rate { container-type: inline-size; }
+@container (max-width: 900px) {
+  .np-grid { grid-template-columns: repeat(5, 1fr); }
+  .np-box[data-box] { grid-column: 1 / -1; grid-row: auto; }
+}
 .np-cat {
   display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; padding: 2px 8px 2px 2px;
   border: 1px solid var(--line); border-radius: 9px; background: var(--panel-2); color: var(--muted); cursor: pointer; opacity: .7;
@@ -301,7 +321,6 @@ dialog h3 { margin: 16px 0 4px; font-size: 14px; }
 .np-cat:not(:has(.cat)) { padding: 2px 10px; }
 .np-cat:hover { opacity: 1; color: var(--text); }
 .np-cat:disabled { cursor: default; }
-.np-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
 .np-cat[aria-pressed="true"] { opacity: 1; color: var(--text); font-weight: 700; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
 .np-ok { font-size: 12px; color: var(--accent); }
 .np-approve { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; cursor: pointer; }

@@ -1012,14 +1012,17 @@ function renderNpRate() {
   const v = id && byId.get(id);
   if (!isOwner || !v) { box.hidden = true; return; }
   // Every category, the current one highlighted: one click changes it.
-  const cats = h('div', { class: 'np-cats' }, CATEGORIES.map((c) => h('button', {
-    type: 'button', class: 'np-cat', 'aria-pressed': String(v.c === c.id), title: `${c.group}: ${c.hint}`,
-    onclick: () => { if (v.c !== c.id) updateVideo(v.id, { c: c.id }); },
-  }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name)));
+  // One box per group (Vocal / Instrumental / Misc), tags in a fourth box.
+  const box4 = (name, kids) => h('div', { class: 'np-box', dataset: { box: name } }, kids);
+  const grid = h('div', { class: 'np-grid' }, ['Vocal', 'Instrumental', 'Misc'].map((g) => box4(g,
+    CATEGORIES.filter((c) => c.group === g).map((c) => h('button', {
+      type: 'button', class: 'np-cat', 'aria-pressed': String(v.c === c.id), title: `${c.group}: ${c.hint}`,
+      onclick: () => { if (v.c !== c.id) updateVideo(v.id, { c: c.id }); },
+    }, h('span', { class: 'cat', 'data-c': c.id }, c.short), c.name)))));
   // Flairs and tags as toggles, highlighted when on (same rules as the menu).
   const f = v.f || '';
   const longAuto = (v.d || 0) > 15 * 60;
-  if (!v.staged) cats.append(h('span', { class: 'np-sep' }),
+  if (!v.staged) grid.append(box4('Tags', [
     ...FLAIRS.map((fl) => h('button', {
       type: 'button', class: 'np-cat', 'aria-pressed': String(f.includes(fl.id) || (fl.id === 'L' && longAuto)), disabled: fl.id === 'L' && longAuto,
       title: fl.id === 'L' && longAuto ? 'Over 15 minutes, so always Long' : fl.hint,
@@ -1029,7 +1032,8 @@ function renderNpRate() {
       const on = (v.g || []).includes(t.id);
       return h('button', { type: 'button', class: 'np-cat', 'aria-pressed': String(on), title: t.hint,
         onclick: () => updateVideo(v.id, { g: on ? (v.g || []).filter((x) => x !== t.id) : [...(v.g || []), t.id] }) }, t.name);
-    }));
+    })]));
+  const cats = h('div', { class: 'np-cats' }, grid);
   const more = h('button', { class: 'np-approve', type: 'button', title: 'Open on YouTube, delete',
     onclick: (e) => { e.stopPropagation(); openMenu(v.id, e.currentTarget); } }, '⋯');
   if (v.staged) {
