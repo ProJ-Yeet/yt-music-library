@@ -2,8 +2,9 @@ import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=19';
 import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-} from './model.js?v=19';
-import { Player, UNPLAYABLE } from './player.js?v=24';
+  cutPairs, normCuts, flatCuts,
+} from './model.js?v=27';
+import { Player, UNPLAYABLE } from './player.js?v=27';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -83,7 +84,7 @@ let plToBucket = new Map();
 let user = null;
 let isOwner = false;
 let heard = lsGet(LS.heard, {});
-const settings = Object.assign({ cooldownDays: 7, volume: 100, thumbOnly: false }, lsGet(LS.settings, {}));
+const settings = Object.assign({ cooldownDays: 7, volume: 100, thumbOnly: false, skipCuts: true }, lsGet(LS.settings, {}));
 const randomKey = new Map();
 
 // Opened without a link: come back to the filters the last queue was started from.
@@ -124,6 +125,7 @@ function rebuild() {
   render({ keep: true });
   refreshQueueList();
   renderNpRate();
+  renderCuts();
   if ($('approveDlg').open) renderApprove();
   if ($('bulkDlg').open) renderBulk();
   if (selecting) updateSelBar();
@@ -189,6 +191,7 @@ function updateOwner() {
   if (user && meta.ownerUid && !isOwner) $('signInBtn').title = 'Signed in (view only)';
   if (was !== isOwner) render({ keep: true });
   updateStageUi();
+  renderCuts();
 }
 
 // ♻ Replacements / 🆕 New batch: play a review playlist; rating a song adds it.
@@ -635,6 +638,8 @@ const unplayable = new Set();
 const player = new Player($('ytmount'), {
   onTick: (t, dur) => {
     showProgress(t, dur);
+    if (dur > 0 && dur !== curDur) { curDur = dur; renderCuts(); }
+    showCutHead(t);
     savePos(t);
     if (!heardLogged && (t >= 30 || (dur > 0 && t >= dur * 0.5))) markHeard();
   },
@@ -736,6 +741,12 @@ function applyThumbOnly() {
 }
 applyThumbOnly();
 $('npThumb').addEventListener('click', () => togglePlay());
+$('skipCuts').checked = settings.skipCuts;
+$('skipCuts').addEventListener('change', (e) => {
+  settings.skipCuts = e.target.checked;
+  lsSet(LS.settings, settings);
+  renderCuts();
+});
 $('thumbOnly').addEventListener('change', (e) => {
   settings.thumbOnly = e.target.checked;
   lsSet(LS.settings, settings);
@@ -874,8 +885,14 @@ function playCurrent({ cue = false, start = 0 } = {}) {
   heardLogged = false;
   userPaused = cue;
   stuckTries = 0;
-  if (cue) { player.cue(id, start); showPlaying(false); } else { player.play(id); keepAwake(true); }
   const v = byId.get(id);
+  curDur = 0;
+  // A cut from the very start: begin where it ends.
+  const cuts = songCuts(v);
+  player.setCuts(cuts);
+  const intro = cuts.find(([a, b]) => a === 0 && start < b);
+  if (intro) start = intro[1];
+  if (cue) { player.cue(id, start); showPlaying(false); } else { player.play(id, start); keepAwake(true); }
   $('npTitle').textContent = v ? v.t : id;
   $('npThumb').src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
   setNowPlayingMeta(v || { id });
@@ -885,6 +902,7 @@ function playCurrent({ cue = false, start = 0 } = {}) {
   document.title = `${v ? v.t : id} · Music Library`;
   if (queue.mode === 'review' && review) review.i = queue.i; // noted as "heard" once enough of it has played
   renderNpRate();
+  renderCuts();
   for (const el of document.querySelectorAll('.card.playing')) el.classList.remove('playing');
   for (const el of document.querySelectorAll(`.card[data-id="${CSS.escape(id)}"]`)) el.classList.add('playing');
   refreshQueueList();
@@ -1066,6 +1084,188 @@ async function setApproved(id, on) {
     toast(`Could not save: ${e.code || e.message}`);
   }
 }
+
+// ---------------------------------------------------------------------------
+// Cut parts (v.k): stretches of a song the player skips, for everyone. The
+// owner marks them in the ✂ editor under the seek bar: drag from its left
+// edge to cut the intro, from its right edge to cut the ending, or across
+// the middle to cut a part out. A cut's edges drag to adjust it, its middle
+// moves it. Or press ✂ Split at the spots you want and click the piece
+// between them (or before the first / after the last) to cut it. Each
+// change is saved as soon as you let go.
+// ---------------------------------------------------------------------------
+let curDur = 0; // the playing song's length as the player reports it
+let cutOpen = false;
+let cutDrag = null; // the drag in progress
+let splits = { id: null, ts: [] }; // ✂ Split marks on the playing song (not saved)
+const clockD = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+function playingSong() {
+  const id = queue && queue.ids[queue.i];
+  return (id && byId.get(id)) || null;
+}
+function durOf(v) { return curDur || (v && v.d) || 0; }
+function songSplits(v) { return v && splits.id === v.id ? splits.ts : []; }
+// The pieces the split marks divide the song into: [[start, end], …].
+function splitPieces(v) {
+  const b = [0, ...songSplits(v), durOf(v)];
+  return b.slice(1).map((e, k) => [b[k], e]);
+}
+function songCuts(v) { return v ? normCuts(cutPairs(v.k), durOf(v)) : []; }
+const pct = (t, dur) => `${Math.max(0, Math.min(100, (t / dur) * 100))}%`;
+
+function renderCuts() {
+  const v = playingSong();
+  const dur = durOf(v);
+  const cuts = cutDrag ? cutDrag.draft : songCuts(v);
+  if (!cutDrag) player.setCuts(cuts);
+  player.cutMode = cutDrag ? 'off' : cutOpen ? 'edit' : settings.skipCuts ? 'skip' : 'off';
+  // Marks on the seek bar, for everyone.
+  $('seekCuts').replaceChildren(...(dur > 0 ? cuts : []).map(([a, b]) =>
+    h('span', { style: `left:${pct(a, dur)};width:calc(${pct(b - a, dur)})` })));
+  // The editor, for the owner.
+  const can = isOwner && !!v && !v.staged;
+  $('cutBtn').hidden = !can;
+  $('cutBtn').setAttribute('aria-pressed', String(cutOpen && can));
+  $('cutBtn').textContent = cuts.length ? `✂ Cuts (${cuts.length})` : '✂ Cut';
+  const show = cutOpen && can;
+  if ($('cutEditor').hidden === show) {
+    $('cutEditor').hidden = !show;
+    document.body.style.setProperty('--dock-h', `${$('dock').offsetHeight}px`);
+  }
+  if (!show) return;
+  const sp = dur > 0 ? songSplits(v) : [];
+  $('cutBar').classList.toggle('has-splits', sp.length > 0);
+  $('cutBar').replaceChildren(
+    ...(sp.length ? splitPieces(v) : []).map(([a, b]) =>
+      h('div', { class: 'cut-piece', style: `left:${pct(a, dur)};width:${pct(b - a, dur)}`, title: `Click to cut ${clockD(a)} – ${clockD(b)}` })),
+    ...(dur > 0 ? cuts : []).map(([a, b], i) =>
+    h('div', { class: 'cut-seg', dataset: { i }, style: `left:${pct(a, dur)};width:${pct(b - a, dur)}`, title: `${clockD(a)} – ${clockD(b)}` },
+      h('span', { class: 'cut-h', dataset: { edge: 'a' } }), h('span', { class: 'cut-h', dataset: { edge: 'b' } }))),
+    ...sp.map((t) => h('div', { class: 'cut-split', style: `left:${pct(t, dur)}` })),
+    h('div', { id: 'cutHead', class: 'cut-head' }));
+  showCutHead();
+  if (cutDrag) return; // the list and totals follow once you let go
+  const cut = cuts.reduce((n, [a, b]) => n + b - a, 0);
+  $('cutList').replaceChildren(
+    dur > 0 ? h('span', { class: 'muted' }, cuts.length ? `Plays ${clock(dur - cut)} of ${clock(dur)}` : 'Nothing cut yet') : 'Loading…',
+    ...cuts.map((c, i) => h('span', { class: 'cut-chip' },
+      h('button', { type: 'button', class: 'linkish plain', title: 'Hear this cut', onclick: () => previewCut(c) },
+        `${clockD(c[0])} – ${c[1] >= dur ? 'end' : clockD(c[1])}`),
+      h('button', { type: 'button', class: 'linkish', title: 'Remove this cut',
+        onclick: () => saveCuts(v.id, cuts.filter((_, k) => k !== i)) }, '✕'))),
+    sp.length ? h('span', { class: 'cut-chip' }, `${sp.length} split${sp.length > 1 ? 's' : ''}: click a piece to cut it`,
+      h('button', { type: 'button', class: 'linkish', title: 'Remove the split marks',
+        onclick: () => { splits = { id: null, ts: [] }; renderCuts(); } }, '✕')) : '');
+}
+function showCutHead(t) {
+  const el = $('cutHead');
+  const dur = durOf(playingSong());
+  if (!el || !(dur > 0)) return;
+  if (t == null) t = player.yt && player.yt.getCurrentTime ? player.yt.getCurrentTime() || 0 : 0;
+  el.style.left = pct(t, dur);
+}
+// Play into a cut so you hear the join: a couple of seconds before it, or
+// from its end when it starts at 0:00.
+function previewCut([a, b]) {
+  player.seekTo(a === 0 ? b : a - 2);
+  if (!player.isPlaying()) { userPaused = false; player.resume(); }
+}
+async function saveCuts(id, cuts) {
+  const v = byId.get(id);
+  if (!v || !isOwner || v.staged) return;
+  const flat = flatCuts(normCuts(cuts, durOf(v)));
+  if (flat.join() === (v.k || []).join()) { renderCuts(); return; }
+  v.k = flat; // shown straight away; the snapshot confirms it
+  renderCuts();
+  try {
+    await fs.updateDoc(fs.doc(db, 'library', chunkDocId(chunkOf(id))),
+      new fs.FieldPath('v', id, 'k'), flat.length ? flat : fs.deleteField());
+  } catch (e) {
+    toast(`Could not save the cut: ${e.code || e.message}`);
+  }
+}
+
+$('cutBtn').addEventListener('click', () => { cutOpen = !cutOpen; renderCuts(); });
+$('splitBtn').addEventListener('click', () => {
+  const v = playingSong();
+  const dur = durOf(v);
+  if (!v || !(dur > 0) || !player.yt || !player.yt.getCurrentTime) return;
+  const t = Math.round((player.yt.getCurrentTime() || 0) * 10) / 10;
+  if (splits.id !== v.id) splits = { id: v.id, ts: [] };
+  if (t < 0.5 || t > dur - 0.5 || splits.ts.some((x) => Math.abs(x - t) < 0.5)) return;
+  splits.ts = [...splits.ts, t].sort((a, b) => a - b);
+  renderCuts();
+});
+$('cutBar').addEventListener('pointerdown', (e) => {
+  const v = playingSong();
+  const dur = durOf(v);
+  if (!v || !(dur > 0) || e.button !== 0 || !isOwner) return;
+  e.preventDefault();
+  const bar = $('cutBar');
+  bar.setPointerCapture(e.pointerId);
+  const rect = bar.getBoundingClientRect();
+  const tAt = (x) => Math.max(0, Math.min(dur, ((x - rect.left) / rect.width) * dur));
+  const cuts = songCuts(v);
+  const seg = e.target.closest('.cut-seg');
+  const i = seg ? Number(seg.dataset.i) : -1;
+  let t0 = tAt(e.clientX);
+  const tClick = t0;
+  // Grabbing the bar's very edge starts the cut exactly at 0:00 or the end.
+  if (!seg && e.clientX - rect.left < 14) t0 = 0;
+  else if (!seg && rect.right - e.clientX < 14) t0 = dur;
+  cutDrag = { id: v.id, dur, tAt, cuts, i, t0, x0: e.clientX, tClick, moved: false, kind: e.target.dataset.edge || (i >= 0 ? 'move' : 'new'), draft: cuts, seekAt: 0 };
+  renderCuts();
+});
+$('cutBar').addEventListener('pointermove', (e) => {
+  const d = cutDrag;
+  if (!d) return;
+  if (Math.abs(e.clientX - d.x0) > 3) d.moved = true;
+  if (!d.moved) return;
+  const t = d.tAt(e.clientX);
+  const list = d.cuts.slice();
+  let at = t; // where the player goes, so you hear the spot you are on
+  if (d.kind === 'new') list.push([d.t0, t]);
+  else if (d.kind === 'a') list[d.i] = [t, d.cuts[d.i][1]];
+  else if (d.kind === 'b') list[d.i] = [d.cuts[d.i][0], t];
+  else {
+    const [a, b] = d.cuts[d.i];
+    const start = Math.max(0, Math.min(d.dur - (b - a), a + t - d.t0));
+    list[d.i] = [start, start + b - a];
+    at = start;
+  }
+  d.edited = list[d.kind === 'new' ? list.length - 1 : d.i];
+  d.draft = normCuts(list, d.dur);
+  renderCuts();
+  $('cutInfo').textContent = clockD(at);
+  if (Date.now() - d.seekAt > 150) { d.seekAt = Date.now(); player.seekTo(at); showCutHead(at); }
+});
+function endCutDrag(e) {
+  const d = cutDrag;
+  if (!d) return;
+  cutDrag = null;
+  $('cutInfo').textContent = '';
+  if (!d.moved) {
+    // A click: on a cut, hear it; on a split piece, cut it; elsewhere, jump there.
+    const v = byId.get(d.id);
+    const piece = d.i < 0 && songSplits(v).length && splitPieces(v).find(([a, b]) => d.tClick >= a && d.tClick < b);
+    if (d.i >= 0) previewCut(d.cuts[d.i]);
+    else if (piece) {
+      saveCuts(d.id, [...d.cuts, piece]);
+      const c = songCuts(byId.get(d.id)).find(([a, b]) => piece[0] >= a && piece[1] <= b);
+      if (c) previewCut(c);
+    } else player.seekTo(d.t0);
+    renderCuts();
+    return;
+  }
+  if (e.type === 'pointercancel') { renderCuts(); return; }
+  saveCuts(d.id, d.draft);
+  // Hear the join of the cut you just made or changed.
+  const mid = (Math.min(...d.edited) + Math.max(...d.edited)) / 2;
+  const c = d.draft.find(([a, b]) => mid >= a && mid <= b);
+  if (c) previewCut(c);
+}
+$('cutBar').addEventListener('pointerup', endCutDrag);
+$('cutBar').addEventListener('pointercancel', endCutDrag);
 
 // Approve dialog
 function renderApprove() {

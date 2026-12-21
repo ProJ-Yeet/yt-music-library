@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bucketKey, bucketName, parseBucketKey, withAutoFlairs, normFlairs, normTags, chunkOf, CHUNKS,
-  matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
+  matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration, cutPairs, normCuts, flatCuts,
 } from '../js/model.js';
 
 const DAY = 86400000;
@@ -138,4 +138,23 @@ test('songs deleted on the website never show, not even among the dead', () => {
   const gone = { c: 'song', s: 4, f: '', d: 200, del: 1 };
   assert.equal(matches(gone, filters), false);
   assert.equal(matches({ ...gone, z: { at: 1 } }, { ...filters, dead: 'only' }), false);
+});
+
+test('cut parts: stored flat, read back as pairs, junk ignored', () => {
+  assert.deepEqual(cutPairs([0, 12, 60.5, 70]), [[0, 12], [60.5, 70]]);
+  assert.deepEqual(cutPairs(undefined), []);
+  assert.deepEqual(cutPairs([5, 'x', 7]), []);
+  assert.deepEqual(flatCuts([[0, 12], [60.5, 70]]), [0, 12, 60.5, 70]);
+});
+
+test('cut parts: sorted, merged, snapped to the ends, slivers dropped', () => {
+  // Dragged backwards, overlapping, out of order.
+  assert.deepEqual(normCuts([[80, 60], [10, 20], [65, 90]], 200), [[10, 20], [60, 90]]);
+  // Within a second of either end runs to it; clamped to the length.
+  assert.deepEqual(normCuts([[0.6, 12.34], [199.2, 260]], 200), [[0, 12.3], [199.2, 200]]);
+  assert.deepEqual(normCuts([[150, 199.5]], 200), [[150, 200]]);
+  // Touching cuts become one; a click without a drag is no cut.
+  assert.deepEqual(normCuts([[10, 20], [20, 30], [50, 50.2]], 200), [[10, 30]]);
+  // Length unknown: no end snapping or clamping.
+  assert.deepEqual(normCuts([[150, 999]]), [[150, 999]]);
 });

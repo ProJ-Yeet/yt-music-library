@@ -32,6 +32,39 @@ export class Player {
     this.ready = null;
     this.timer = null;
     this.id = null;
+    this.loads = 0;
+    // Cut parts, [[start, end], …] in seconds, skipped while playing.
+    // cutMode: 'skip', 'off', or 'edit' (the cut editor is open: a cut that
+    // runs to the end pauses there instead of moving on to the next song).
+    this.cuts = [];
+    this.cutMode = 'skip';
+    this.cutTimer = setInterval(() => this._skipCut(), 200);
+  }
+
+  setCuts(cuts) { this.cuts = cuts || []; }
+
+  _skipCut() {
+    if (this.cutMode === 'off' || !this.cuts.length || !this.yt || !this.yt.getCurrentTime) return;
+    const s = this.yt.getPlayerState();
+    if (s !== 1 && s !== 3) return;
+    const t = this.yt.getCurrentTime() || 0;
+    const c = this.cuts.find(([a, b]) => t >= a && t < b - 0.3);
+    if (!c) return;
+    const dur = this.yt.getDuration() || 0;
+    if (dur > 0 && c[1] >= dur - 1) {
+      // Cut to the end: the song is over. Paused first, so it cannot play on
+      // into the cut while the next one loads (or when there is no next one).
+      this.yt.pauseVideo();
+      if (this.cutMode !== 'edit' && this.endedLoad !== this.loads && this.cb.onEnded) {
+        this.endedLoad = this.loads;
+        this.cb.onEnded();
+      }
+      return;
+    }
+    // A seek can land a hair short of where it was sent: try each target once a second at most.
+    if (this.lastCut && this.lastCut.to === c[1] && Date.now() - this.lastCut.at < 1000) return;
+    this.lastCut = { to: c[1], at: Date.now() };
+    this.yt.seekTo(c[1], true);
   }
 
   play(videoId, start = 0) { return this._load(videoId, true, start); }
@@ -40,6 +73,7 @@ export class Player {
 
   async _load(videoId, autoplay, start) {
     this.id = videoId;
+    this.loads++;
     this._startTimer();
     await loadApi();
     start = Math.max(0, Math.floor(start || 0));
@@ -113,6 +147,14 @@ export class Player {
   seekBy(sec) {
     if (!this.yt || !this.yt.getCurrentTime) return;
     this.yt.seekTo(Math.max(0, this.yt.getCurrentTime() + sec), true);
+  }
+
+  seekTo(sec) {
+    if (this.yt && this.yt.seekTo) this.yt.seekTo(Math.max(0, sec), true);
+  }
+
+  duration() {
+    return this.yt && this.yt.getDuration ? this.yt.getDuration() || 0 : 0;
   }
 
   seekFraction(f) {

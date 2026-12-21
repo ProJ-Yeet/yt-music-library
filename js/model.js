@@ -75,6 +75,50 @@ export function bucketName(key) {
 }
 
 // ---------------------------------------------------------------------------
+// Cut parts (v.k): stretches of a video the player skips. Stored flat as
+// [start, end, start, end, …] in seconds (Firestore has no arrays of arrays);
+// in code they are [[start, end], …], sorted and never overlapping.
+// ---------------------------------------------------------------------------
+const CUT_SNAP = 1; // a cut within a second of either end runs all the way to it
+const CUT_MIN = 0.5;
+
+export function cutPairs(k) {
+  const out = [];
+  if (!Array.isArray(k)) return out;
+  for (let i = 0; i + 1 < k.length; i += 2) {
+    const a = Number(k[i]);
+    const b = Number(k[i + 1]);
+    if (Number.isFinite(a) && Number.isFinite(b)) out.push([a, b]);
+  }
+  return out;
+}
+
+// Ordered, snapped to the ends, rounded to 0.1 s, merged where they touch;
+// slivers under half a second are dropped. dur 0 = length not known yet.
+export function normCuts(pairs, dur = 0) {
+  const r = (x) => Math.round(x * 10) / 10;
+  const list = pairs.map(([a, b]) => {
+    let lo = Math.max(0, Math.min(a, b));
+    let hi = Math.max(a, b);
+    if (lo < CUT_SNAP) lo = 0;
+    if (dur > 0) {
+      hi = Math.min(hi, dur);
+      if (hi > dur - CUT_SNAP) hi = dur;
+    }
+    return [r(lo), r(hi)];
+  }).filter(([a, b]) => b - a >= CUT_MIN).sort((x, y) => x[0] - y[0]);
+  const out = [];
+  for (const c of list) {
+    const last = out[out.length - 1];
+    if (last && c[0] <= last[1]) last[1] = Math.max(last[1], c[1]);
+    else out.push(c);
+  }
+  return out;
+}
+
+export const flatCuts = (pairs) => pairs.flat();
+
+// ---------------------------------------------------------------------------
 // Filtering
 // ---------------------------------------------------------------------------
 

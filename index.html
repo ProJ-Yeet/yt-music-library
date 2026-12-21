@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=26">
-  <script type="module" src="js/app.js?v=26"></script>
+  <link rel="stylesheet" href="style.css?v=27">
+  <script type="module" src="js/app.js?v=27"></script>
 </head>
 <body>
   <header class="top">
@@ -142,8 +142,19 @@
       </div>
       <div class="seek">
         <span id="seekCur">0:00</span>
-        <input id="seekRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Position">
+        <span class="seek-bar">
+          <input id="seekRange" type="range" min="0" max="1000" step="1" value="0" aria-label="Position">
+          <span id="seekCuts" class="seek-cuts" aria-hidden="true"></span>
+        </span>
         <span id="seekDur">0:00</span>
+      </div>
+      <div id="cutEditor" class="cut-editor" hidden>
+        <div id="cutBar" class="cut-bar" title="Drag from the left edge to cut the start, from the right edge to cut the end, or across the middle to cut a part out"></div>
+        <div class="cut-row">
+          <button id="splitBtn" class="btn small" type="button" title="Mark where the song is now; then click the piece you want gone">✂ Split here</button>
+          <span id="cutInfo" class="cut-info"></span>
+          <span id="cutList" class="cut-list"></span>
+        </div>
       </div>
       <div class="dock-controls">
         <button id="prevBtn" class="icon-btn" aria-label="Previous">⏮</button>
@@ -155,6 +166,7 @@
         </span>
         <span id="modeLabel" class="mode-label"></span>
         <button id="approveBtn" class="btn small" hidden>✅ Approve</button>
+        <button id="cutBtn" class="btn ghost small" hidden title="Mark parts of this song to skip">✂ Cut</button>
         <button id="queueBtn" class="btn ghost small">Queue</button>
         <button id="closeDock" class="icon-btn" aria-label="Close player">✕</button>
       </div>
@@ -171,6 +183,7 @@
       </label>
       <p class="muted">Each song's wait is stretched by up to 50% at random, so a batch you heard together comes back spread over several days. Listening history is kept in this browser only.</p>
       <p id="heardStats" class="muted"></p>
+      <label class="field-inline"><input id="skipCuts" type="checkbox"> Skip the parts cut out of songs</label>
       <label class="field-inline"><input id="thumbOnly" type="checkbox"> Show the thumbnail instead of the video</label>
       <p class="muted">The sound still comes from YouTube's player underneath, so data use stays about the same.</p>
       <div class="dlg-row">
