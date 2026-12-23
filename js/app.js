@@ -194,8 +194,8 @@ function updateOwner() {
   renderCuts();
 }
 
-// ♻ Replacements / 🆕 New batch: play a review playlist; rating a song adds it.
-const STAGE_BTN = { rep: ['stageRepBtn', '♻ Replacements'], batch: ['stageBatchBtn', '🆕 New batch'] };
+// ♻ Replacements / 🆕 New batch / 📱 Music Find: play a review playlist; rating a song adds it.
+const STAGE_BTN = { rep: ['stageRepBtn', '♻ Replacements'], batch: ['stageBatchBtn', '🆕 New batch'], find: ['stageFindBtn', '📱 Music Find'] };
 function updateStageUi() {
   for (const [key, [btn, label]] of Object.entries(STAGE_BTN)) {
     const n = (staged[key] || []).length;
@@ -837,7 +837,7 @@ function markHeard() {
 }
 
 const MODE_LABEL = { play: 'In order', shuffle: 'Shuffled', unheard: 'Shuffle unheard', pick: 'From your pick', review: '🎧 Review run',
-  'stage-rep': '♻ Replacements', 'stage-batch': '🆕 New batch' };
+  'stage-rep': '♻ Replacements', 'stage-batch': '🆕 New batch', 'stage-find': '📱 Music Find' };
 function startQueue(ids, mode, i = 0) {
   if (!ids.length) { toast('Nothing to play with these filters.'); return; }
   queue = { ids, i, mode, hash: filtersToHash(filters, { sort: sortMode !== 'added' ? sortMode : '' }) };
