@@ -1,8 +1,13 @@
 // 🧹 Duplicates: finds the same song twice in the library, and in the songs
 // waiting for review, and deletes the copies you tick. Nothing here needs
 // YouTube: a deleted song leaves its playlist on the userscript's next sync.
+//
+// The library is also scanned on GitHub every so often (scripts/dupes-scan.mjs),
+// so opening this shows the last result at once; "Scan now" compares it here.
 import { MODES, keepFirst, manyArtists, pairKey } from './dedupe.js?v=31';
 import { Player } from './player.js?v=29';
+
+const SAVED = 'https://raw.githubusercontent.com/ProJ-Yeet/yt-music-library/scans/dupes.json';
 
 export function initDupes({ $, h, toast, thumb, formatDuration, CAT_BY_ID, songs, byId, nodup, markNodup, deleteSongs, volume }) {
   const PAGE = 60;
@@ -10,34 +15,66 @@ export function initDupes({ $, h, toast, thumb, formatDuration, CAT_BY_ID, songs
   let ticked = new Set();
   let shown = PAGE;
   let worker = null;
+  let saved = null; // the last scan done on GitHub: { at, ids, groups: { mode: [[id, …], …] } }
+  let from = ''; // where the groups on show come from
   let player = null;
   let playing = null;
 
   $('dupMode').replaceChildren(...MODES.map((m) => h('option', { value: m.id, title: m.hint }, `${m.name} (${m.hint.toLowerCase()})`)));
   $('dupMode').value = 'fuzzy';
 
+  function stopWorker() { if (worker) worker.terminate(); worker = null; }
+
+  // The saved result for the chosen mode, or a scan here when there is none.
+  async function load() {
+    stopWorker();
+    groups = [];
+    render('Loading the last scan…');
+    try {
+      const r = await fetch(SAVED, { cache: 'no-cache' });
+      if (r.ok) saved = await r.json();
+    } catch { /* offline: the copy loaded earlier, if any */ }
+    if (!$('dupDlg').open || worker) return;
+    if (saved && saved.groups) showSaved(); else scan();
+  }
+  function showSaved() {
+    const seen = new Set(saved.ids);
+    const fresh = songs().filter((v) => !seen.has(v.id)).length;
+    from = `Scanned in the background ${new Date(saved.at).toLocaleString()}`
+      + `${fresh ? `; ${fresh.toLocaleString()} newer song${fresh === 1 ? ' is' : 's are'} not in it, Scan now includes ${fresh === 1 ? 'it' : 'them'}` : ''}.`;
+    take(saved.groups[$('dupMode').value] || []);
+  }
+
+  function take(found) {
+    const mode = $('dupMode').value;
+    ticked = new Set();
+    shown = PAGE;
+    groups = found.map((g) => g.map(alive).filter(Boolean).sort(keepFirst).map((v) => v.id)).filter((g) => g.length > 1);
+    // Marked "not duplicates" since the scan.
+    const apart = new Set(nodup());
+    groups = groups.filter((g) => !g.every((a, i) => g.slice(i + 1).every((b) => apart.has(pairKey(a, b)))));
+    // The likely ones first: many songs by different artists share a name.
+    const mixed = new Map(groups.map((g) => [g, manyArtists(g.map(byId))]));
+    groups.sort((a, b) => mixed.get(a) - mixed.get(b));
+    // Similar titles are a guess, so a song you rated only starts ticked when
+    // title and length are the same; one still to review may be ticked freely.
+    suggest((id) => mode === 'exact' || byId(id).staged);
+    render();
+  }
+
   function scan() {
-    if (worker) worker.terminate();
+    stopWorker();
     const mode = $('dupMode').value;
     const list = songs();
     groups = [];
-    ticked = new Set();
-    shown = PAGE;
     render('Comparing…');
     worker = new Worker('js/dedupe-worker.js?v=31', { type: 'module' });
     worker.onerror = () => { $('dupStatus').textContent = 'The comparison could not run in this browser.'; };
     worker.onmessage = ({ data }) => {
       if (data.progress != null) { $('dupStatus').textContent = `Comparing ${list.length.toLocaleString()} songs… ${Math.round(data.progress * 100)}%`; return; }
-      worker.terminate();
-      worker = null;
-      groups = data.groups.map((g) => g.map((id) => byId(id)).filter(Boolean).sort(keepFirst).map((v) => v.id)).filter((g) => g.length > 1);
-      // The likely ones first: many songs by different artists share a name.
-      const mixed = new Map(groups.map((g) => [g, manyArtists(g.map(byId))]));
-      groups.sort((a, b) => mixed.get(a) - mixed.get(b));
-      // Similar titles are a guess, so a song you rated only starts ticked when
-      // title and length are the same; one still to review may be ticked freely.
-      suggest((id) => mode === 'exact' || byId(id).staged);
-      render();
+      stopWorker();
+      from = 'Scanned just now.';
+      take(data.groups);
     };
     worker.postMessage({ songs: list.map((v) => ({ id: v.id, t: v.t || '', a: v.a || '', d: v.d || 0 })), mode, nodup: nodup() });
   }
@@ -58,8 +95,8 @@ export function initDupes({ $, h, toast, thumb, formatDuration, CAT_BY_ID, songs
     const list = visible();
     const chosen = list.flat().filter((id) => ticked.has(id));
     $('dupStatus').textContent = note || (list.length
-      ? `${list.length.toLocaleString()} group${list.length === 1 ? '' : 's'}, the copy worth keeping first. Ticked songs get deleted.`
-      : 'No duplicates found.');
+      ? `${list.length.toLocaleString()} group${list.length === 1 ? '' : 's'}, the copy worth keeping first. Ticked songs get deleted. ${from}`
+      : `No duplicates found. ${from}`);
     $('dupGo').textContent = `🗑 Delete ticked (${chosen.length.toLocaleString()})`;
     $('dupGo').disabled = !chosen.length;
     $('dupList').replaceChildren(...list.slice(0, shown).map(groupEl),
@@ -107,7 +144,9 @@ export function initDupes({ $, h, toast, thumb, formatDuration, CAT_BY_ID, songs
     render();
   }
 
-  $('dupMode').addEventListener('change', scan);
+  // Another mode of the same scan; a scan done here covers one mode.
+  $('dupMode').addEventListener('change', () => { if (saved && !worker && from.startsWith('Scanned in')) showSaved(); else scan(); });
+  $('dupScan').addEventListener('click', scan);
   $('dupNew').addEventListener('change', () => { shown = PAGE; render(); });
   $('dupAll').addEventListener('click', () => { suggest(() => true); render(); });
   $('dupNone').addEventListener('click', () => { ticked.clear(); render(); });
@@ -119,14 +158,14 @@ export function initDupes({ $, h, toast, thumb, formatDuration, CAT_BY_ID, songs
     if (await deleteSongs(ids)) { for (const id of ids) ticked.delete(id); render(); }
   });
   $('dupDlg').addEventListener('close', () => {
-    if (worker) { worker.terminate(); worker = null; }
+    stopWorker();
     if (playing) listen(null);
   });
 
   function open(onlyNew = false) {
     $('dupNew').checked = onlyNew;
     $('dupDlg').showModal();
-    scan();
+    if (onlyNew) scan(); else load(); // songs just collected are not in a saved scan
   }
   $('dupesBtn').addEventListener('click', () => open());
   return { open, refresh: () => { if ($('dupDlg').open && !worker) render(); } };

@@ -7,7 +7,7 @@ import {
 import { Player, UNPLAYABLE } from './player.js?v=29';
 import { initTools } from './tools.js?v=31';
 import { initChannels } from './channels.js?v=31';
-import { initDupes } from './dupes.js?v=31';
+import { initDupes } from './dupes.js?v=32';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),

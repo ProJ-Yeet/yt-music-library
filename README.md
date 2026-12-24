@@ -72,7 +72,9 @@ YouTube tab and only in the browser that has the userscript (3.68.0+) and its Bo
 extension (1.5.0+). Hiding a tool leaves it running.
 
 **🧹 Duplicates** (owner only) finds the same song twice in the library and in the songs waiting
-for review. It works on any device. The best copy of each is listed first; in the similar-title
+for review. It works on any device. The library is scanned in the background on GitHub, so the
+results are there when you open it: the [scan](.github/workflows/dupes.yml) looks every 3 hours
+and runs after 100 or more new songs, or once a week. **Scan now** compares it on the spot. The best copy of each is listed first; in the similar-title
 modes nothing you rated is ticked for you. **Not duplicates** is remembered, and shared with the
 userscript's own Dedupe.
 
