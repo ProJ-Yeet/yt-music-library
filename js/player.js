@@ -76,6 +76,7 @@ export class Player {
     this.loads++;
     this._startTimer();
     await loadApi();
+    if (this.id !== videoId) return; // stopped or changed song while the API was loading
     start = Math.max(0, Math.floor(start || 0));
     if (!this.yt) {
       this.ready = new Promise((resolve) => {
@@ -167,6 +168,7 @@ export class Player {
     if (this.yt && this.yt.destroy) this.yt.destroy();
     this.yt = null;
     this.ready = null;
+    this.id = null;
   }
 
   isPlaying() {

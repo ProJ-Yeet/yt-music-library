@@ -4,7 +4,7 @@ import {
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
   cutPairs, normCuts, flatCuts,
 } from './model.js?v=27';
-import { Player, UNPLAYABLE } from './player.js?v=27';
+import { Player, UNPLAYABLE } from './player.js?v=29';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -671,6 +671,8 @@ const player = new Player($('ytmount'), {
     }
   },
 });
+// The Approve dialog's own player: same volume as the main one.
+const apPlayer = new Player($('apMount'));
 // A song that will not play goes to the end of the queue, once per queue, so
 // it gets another try later. Returns false when it already had that try.
 let movedToEnd = new Set();
@@ -696,6 +698,7 @@ function setVolume(v) {
   settings.volume = v;
   if (v > 0) volBeforeMute = v;
   player.setVolume(v);
+  apPlayer.setVolume(v);
   $('volRange').value = v;
   $('volRange').style.setProperty('--fill', `${v}%`);
   $('muteBtn').textContent = v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
@@ -1309,10 +1312,10 @@ function apPreview(id) {
   $('apPreview').hidden = !v;
   if (v) {
     if (player.isPlaying()) { userPaused = true; player.pause(); keepAwake(false); }
-    $('apFrame').src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+    apPlayer.play(id);
     $('apPreviewTitle').textContent = `${v.t || id} — ${v.a || ''}`;
   } else {
-    $('apFrame').removeAttribute('src');
+    apPlayer.stop();
   }
   renderApprove();
 }

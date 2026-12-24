@@ -371,7 +371,7 @@ dialog h3 { margin: 16px 0 4px; font-size: 14px; }
 .ap-list li.previewing { border-color: var(--accent); }
 .ap-preview { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 .ap-preview[hidden] { display: none; }
-.ap-preview iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
+.ap-preview iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
 .ap-preview-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ap-preview .title { font-size: 14px; }
 /* Wide screens: the player sits beside the list, big enough for YouTube's full controls. */
