@@ -1,0 +1,30 @@
+# Duplicate scans in the background. The result goes to the "scans" branch
+# (one commit, replaced each time), where the site reads it.
+name: Duplicate scan
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch: # "Run workflow" on GitHub always scans
+permissions:
+  contents: write
+concurrency:
+  group: dupes
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan if there is a reason to
+        run: |
+          mkdir -p "$RUNNER_TEMP/scan"
+          if git fetch --depth 1 origin scans; then git show FETCH_HEAD:dupes.json > "$RUNNER_TEMP/last.json"; fi
+          node scripts/dupes-scan.mjs "$RUNNER_TEMP/last.json" "$RUNNER_TEMP/scan/dupes.json" ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+      - name: Save the result
+        run: |
+          [ -f "$RUNNER_TEMP/scan/dupes.json" ] || exit 0
+          git switch --orphan scans
+          cp "$RUNNER_TEMP/scan/dupes.json" .
+          git add dupes.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Duplicate scan'
+          git push --force origin scans
