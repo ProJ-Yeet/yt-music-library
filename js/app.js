@@ -5,6 +5,9 @@ import {
   cutPairs, normCuts, flatCuts,
 } from './model.js?v=27';
 import { Player, UNPLAYABLE } from './player.js?v=29';
+import { initTools } from './tools.js?v=31';
+import { initChannels } from './channels.js?v=31';
+import { initDupes } from './dupes.js?v=31';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -129,6 +132,9 @@ function rebuild() {
   if ($('approveDlg').open) renderApprove();
   if ($('bulkDlg').open) renderBulk();
   if (selecting) updateSelBar();
+  dupes.refresh();
+  channels.refresh();
+  tools.refresh();
   restoreQueue();
 }
 
@@ -189,7 +195,11 @@ function updateOwner() {
   isOwner = !!(user && meta.ownerUid && meta.ownerUid === user.uid);
   $('ownerBadge').hidden = !isOwner;
   if (user && meta.ownerUid && !isOwner) $('signInBtn').title = 'Signed in (view only)';
-  if (was !== isOwner) render({ keep: true });
+  if (was !== isOwner) {
+    render({ keep: true });
+    channels.owner(isOwner);
+    for (const id of ['toolsBtn', 'dupesBtn']) $(id).hidden = !isOwner;
+  }
   updateStageUi();
   renderCuts();
 }
@@ -200,7 +210,9 @@ function updateStageUi() {
   for (const [key, [btn, label]] of Object.entries(STAGE_BTN)) {
     const n = (staged[key] || []).length;
     $(btn).hidden = !isOwner || !n;
-    $(btn).textContent = `${label} (${n.toLocaleString()})`;
+    // More can wait in the YouTube playlist than are published at a time.
+    const total = ((meta.stage || {})[key] || {}).total || 0;
+    $(btn).textContent = `${label} (${n.toLocaleString()}${total > n ? ` of ${total.toLocaleString()}` : ''})`;
   }
 }
 for (const [key, [btn]] of Object.entries(STAGE_BTN)) {
@@ -285,19 +297,22 @@ async function writeSongs(songs, fieldsOf) {
 // Delete songs from the library. One still in a YouTube playlist is marked
 // (v.del) and hidden at once; the userscript takes it out of that playlist on
 // its next sync and then drops the record. Dead songs are out of their
-// playlist already, so their record goes straight away.
+// playlist already, so their record goes straight away. A song still waiting
+// for review gets a record just to say so, and leaves the review playlist the
+// same way.
 async function deleteSongs(ids) {
   const songs = ids.map((id) => byId.get(id)).filter((v) => v && !v.del);
   if (!songs.length || !isOwner) return false;
-  const onYt = songs.filter((v) => v.p && !v.z).length;
+  const onYt = songs.filter((v) => (v.p || v.staged) && !v.z).length;
   const what = songs.length === 1 ? `"${songs[0].t || songs[0].id}"` : `${songs.length.toLocaleString()} songs`;
   const yt = !onYt ? '' : songs.length === 1
     ? '\n\nIt is also taken out of its YouTube playlist next time YouTube is open with the userscript.'
     : `\n\n${onYt === songs.length ? 'They are' : `${onYt.toLocaleString()} of them are`} also taken out of their YouTube playlists next time YouTube is open with the userscript.`;
-  if (!confirm(`Delete ${what} from the library?${yt}`)) return false;
+  if (!confirm(`Delete ${what} from ${songs.every((v) => v.staged) ? 'the songs to review' : 'the library'}?${yt}`)) return false;
   const now = Date.now();
   try {
-    await writeSongs(songs, (v) => (v.p && !v.z ? [['del', now]] : [[null, fs.deleteField()]]));
+    await writeSongs(songs, (v) => (v.staged ? [[null, { t: v.t, a: v.a, d: v.d, c: 'song', s: 0, f: '', p: v.sp, x: now, u: now, del: now }]]
+      : v.p && !v.z ? [['del', now]] : [[null, fs.deleteField()]]));
     for (const v of songs) selected.delete(v.id);
     toast(`Deleted ${what}.`);
     return true;
@@ -1067,6 +1082,8 @@ function renderNpRate() {
     const dead = lib.find((x) => x.z && x.z.rep === v.id);
     box.replaceChildren(
       starsEl(v),
+      h('button', { class: 'np-approve', type: 'button', title: 'Not for the library: take it out of the review playlist',
+        onclick: async () => { if (await deleteSongs([v.id])) next(); } }, '✕ Not this one'),
       h('span', { class: 'np-flairs' }, dead ? `replaces "${dead.t}" · ` : '', 'not in the library yet: pick a category or stars'),
       more, cats);
     box.hidden = false;
@@ -1610,6 +1627,37 @@ function showNotice(msg) {
 }
 
 // ---------------------------------------------------------------------------
+// Owner tools: 🧰 Tools, 🧹 Duplicates, 📺 Channels (each in its own file)
+// ---------------------------------------------------------------------------
+const aliveSongs = () => lib.filter((v) => !v.z && !v.del);
+const stagedIds = () => Object.values(staged).flat();
+const dupes = initDupes({
+  $, h, toast, thumb, formatDuration, CAT_BY_ID, deleteSongs,
+  songs: () => [...aliveSongs(), ...stagedIds().map((id) => byId.get(id))],
+  byId: (id) => byId.get(id),
+  nodup: () => meta.nodup || [],
+  markNodup: (pairs) => fs.updateDoc(metaRef, { nodup: fs.arrayUnion(...pairs) }),
+  volume: () => settings.volume,
+});
+const tools = initTools({
+  $, h, toast,
+  playlists: () => [...Object.values(meta.buckets || {}).flat(), ...Object.values(meta.stage || {}).map((s) => ({ id: s.pl, name: s.name }))]
+    .filter((p) => p && p.id).sort((a, b) => b.name.localeCompare(a.name)),
+  stagedIds,
+  openDuplicates: dupes.open,
+  play: (ids) => startQueue(ids, 'stage-batch'),
+});
+const channels = initChannels({
+  $, h, toast, db, fs, runTool: tools.run, songs: aliveSongs,
+  searchLibrary: (name) => {
+    $('resetBtn').click();
+    filters.q = name;
+    $('q').value = name;
+    changed();
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
 buildFilterPanel();
@@ -1617,5 +1665,6 @@ render();
 
 // Local testing hook: lets a dev console load sample rows without Firestore.
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-  window.__ytml = { chunkMaps, scheduleRebuild, setOwner: (on) => { isOwner = on; render({ keep: true }); } };
+  window.__ytml = { chunkMaps, scheduleRebuild, setOwner: (on) => { isOwner = on; render({ keep: true }); channels.owner(on); for (const id of ['toolsBtn', 'dupesBtn']) $(id).hidden = !on; },
+    setMeta: (m) => { meta = m; scheduleRebuild(); } };
 }

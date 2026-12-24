@@ -15,6 +15,11 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    // The owner's own data (the channel bookmarks): nobody else can read it.
+    match /private/{doc} {
+      allow read, write: if isOwner();
+    }
+
     // "This video looks dead" reports from visitors. Anyone can file one per
     // video (the document id is the video id), only the owner can read or
     // clear them. The owner's userscript checks each one before acting on it.

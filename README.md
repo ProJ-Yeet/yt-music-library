@@ -65,6 +65,23 @@ all at once. Edits keep approvals.
 disappears from the site at once; the userscript takes it out of its YouTube playlist on its next
 sync and then drops the record (needs userscript 3.65.0 and Library Bridge 1.2.0).
 
+**🧰 Tools** (owner only) runs the userscript's tools from here: **🆕 New songs** and **📥 Pull
+batch** collect into New batch, where you listen and rate, and the rest clean up playlists, undo
+removals, tidy bookmarks and sync. They need your YouTube session, so they run in a background
+YouTube tab and only in the browser that has the userscript (3.68.0+) and its Bookmarks Mover
+extension (1.5.0+). Hiding a tool leaves it running.
+
+**🧹 Duplicates** (owner only) finds the same song twice in the library and in the songs waiting
+for review. It works on any device. The best copy of each is listed first; in the similar-title
+modes nothing you rated is ticked for you. **Not duplicates** is remembered, and shared with the
+userscript's own Dedupe.
+
+**📺 Channels** (owner only) is the music folder of your browser's bookmarks. In the browser that
+has them it works on the bookmarks themselves, both ways and at once. Elsewhere it shows a private
+copy; changes made there are carried out the next time the site is open in that browser. The copy
+is in `private/bookmarks`, which only the owner can read, and needs the `private` rule in
+[`firestore.rules`](firestore.rules) to be published.
+
 **🪦 Dead videos** lists songs that died on YouTube (deleted, private, blocked). They're out of
 their playlist but kept here with the date, the reason and where they were, plus a link to search
 for another upload. **📋 Copy report** gives the list as text. When your browser finds a video that looks dead (a blank thumbnail, or the

@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=30">
-  <script type="module" src="js/app.js?v=30"></script>
+  <link rel="stylesheet" href="style.css?v=31">
+  <script type="module" src="js/app.js?v=31"></script>
 </head>
 <body>
   <header class="top">
@@ -19,6 +19,9 @@
       <span id="liveDot" class="live" title="Connecting…"></span>
     </div>
     <div class="top-actions">
+      <button id="chansBtn" class="btn ghost small" hidden title="The channels in your browser's bookmarks, kept in sync both ways">📺 <span class="wide-only">Channels</span></button>
+      <button id="dupesBtn" class="btn ghost small" hidden title="Find the same song twice in the library and in the songs to review">🧹 <span class="wide-only">Duplicates</span></button>
+      <button id="toolsBtn" class="btn ghost small" hidden>🧰 <span class="wide-only">Tools</span></button>
       <span id="ownerBadge" class="owner-badge" hidden>Editing</span>
       <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙</button>
       <button id="signInBtn" class="btn ghost">Sign in</button>
@@ -239,6 +242,80 @@
         <button id="bkPick" type="button" class="btn primary">Select</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="toolsDlg" class="big-dlg">
+    <form method="dialog">
+      <div class="dlg-head"><h2>Tools</h2><button class="icon-btn" aria-label="Close">✕</button></div>
+      <p id="toolsOff" class="notice" hidden>These tools use your YouTube account, so they need the browser with the YouTube Channel Playlist Collector script and the YCFP Bookmarks Mover extension (1.5.0 or newer). If this is that browser, reload the extension in brave://extensions, then this page.</p>
+      <div id="toolListRow" class="tool-list-row">
+        <select id="toolList" aria-label="Playlist"></select>
+        <input id="toolPaste" type="text" placeholder="…or paste a playlist link" autocomplete="off">
+      </div>
+      <div id="toolGroups"></div>
+    </form>
+  </dialog>
+
+  <dialog id="toolDlg" class="big-dlg">
+    <div class="dlg-head">
+      <strong id="toolTitle"></strong>
+      <span class="grow"></span>
+      <button id="toolShow" type="button" class="btn ghost small" title="Bring the YouTube tab doing the work to the front">YouTube tab ↗</button>
+      <button id="toolHide" type="button" class="btn ghost small" title="The tool keeps running">Hide</button>
+    </div>
+    <p id="toolStatus" class="muted" role="status"></p>
+    <div id="toolBody" class="mirror"></div>
+    <div id="toolNext" class="tool-next" hidden>
+      <span id="toolNextText"></span>
+      <button id="toolDupes" type="button" class="btn">🧹 Check them for duplicates</button>
+      <button id="toolPlay" type="button" class="btn primary">🆕 Listen and rate</button>
+    </div>
+  </dialog>
+
+  <dialog id="dupDlg" class="big-dlg">
+    <form method="dialog">
+      <div class="dlg-head"><h2>Duplicates</h2><button class="icon-btn" aria-label="Close">✕</button></div>
+      <div class="dlg-row wrap">
+        <label class="field-inline">Match <select id="dupMode"></select></label>
+        <label class="field-inline"><input id="dupNew" type="checkbox"> Only songs to review</label>
+      </div>
+      <p id="dupStatus" class="muted" role="status"></p>
+      <div id="dupPlayer" class="dup-player" hidden><div id="dupMount"></div></div>
+      <div id="dupList" class="dup-list"></div>
+      <div class="dlg-row end wrap">
+        <button id="dupAll" type="button" class="btn ghost" title="Tick every copy but the first in each group, except where the channels differ">Tick suggested</button>
+        <button id="dupNone" type="button" class="btn ghost">Untick all</button>
+        <button id="dupGo" type="button" class="btn danger">🗑 Delete ticked</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="chanDlg" class="big-dlg">
+    <div class="dlg-head"><h2>Channels</h2><form method="dialog"><button class="icon-btn" aria-label="Close">✕</button></form></div>
+    <p id="chanStatus" class="muted" role="status"></p>
+    <div class="dlg-row wrap">
+      <button id="chanNew" type="button" class="btn" title="New uploads from the channels in Done/Final">🆕 New songs</button>
+      <button id="chanBatch" type="button" class="btn" title="Everything by the next channels in Done, then moves them to Done/Final">📥 Pull batch</button>
+    </div>
+    <form id="chanAddForm" class="dlg-row wrap">
+      <input id="chanUrl" type="text" placeholder="Add a channel: link or @handle" aria-label="Channel link or handle" autocomplete="off">
+      <select id="chanTo" aria-label="Folder for the new channel"></select>
+      <button class="btn">Add</button>
+    </form>
+    <div class="dlg-row wrap">
+      <select id="chanFolder" aria-label="Folder"></select>
+      <input id="chanQ" type="search" placeholder="Find a channel" aria-label="Find a channel" autocomplete="off">
+      <button id="chanAll" type="button" class="btn ghost small">Select all</button>
+      <button id="chanUndo" type="button" class="btn ghost small" hidden>↩ Undo removal</button>
+    </div>
+    <div id="chanActions" class="dlg-row wrap chan-actions" hidden>
+      <strong id="chanPicked"></strong>
+      <select id="chanMove" aria-label="Move to folder"></select>
+      <button id="chanPull" type="button" class="btn small" title="Collect everything by them into New batch">⊞ Collect their songs</button>
+      <button id="chanDel" type="button" class="btn small danger">Remove</button>
+      <button id="chanNone" type="button" class="btn ghost small">Clear</button>
+    </div>
+    <ol id="chanList" class="bk-list"></ol>
   </dialog>
 
   <div id="menu" class="menu" hidden></div>
