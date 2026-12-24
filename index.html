@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=29">
-  <script type="module" src="js/app.js?v=29"></script>
+  <link rel="stylesheet" href="style.css?v=30">
+  <script type="module" src="js/app.js?v=30"></script>
 </head>
 <body>
   <header class="top">
@@ -210,6 +210,10 @@
         <div id="apMount"></div>
         <div class="ap-preview-side">
           <div id="apPreviewTitle" class="title"></div>
+          <span class="vol">
+            <button id="apMuteBtn" type="button" class="icon-btn" aria-label="Mute">🔊</button>
+            <input id="apVolRange" type="range" min="0" max="100" step="1" aria-label="Volume">
+          </span>
           <button id="apPreviewStop" type="button" class="btn ghost small">■ Stop</button>
         </div>
       </div>

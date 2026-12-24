@@ -693,24 +693,30 @@ let stuckTries = 0;
 let stuckSongs = 0; // in a row; a song that really plays resets it
 
 // Volume lives outside the embed: YouTube's own slider is tiny and only shows on hover.
+// Two sets of controls, one volume: the player bar's and the Approve dialog's.
+const VOL_CONTROLS = [['volRange', 'muteBtn'], ['apVolRange', 'apMuteBtn']];
 let volBeforeMute = settings.volume || 100;
 function setVolume(v) {
   settings.volume = v;
   if (v > 0) volBeforeMute = v;
   player.setVolume(v);
   apPlayer.setVolume(v);
-  $('volRange').value = v;
-  $('volRange').style.setProperty('--fill', `${v}%`);
-  $('muteBtn').textContent = v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+  for (const [range, mute] of VOL_CONTROLS) {
+    $(range).value = v;
+    $(range).style.setProperty('--fill', `${v}%`);
+    $(mute).textContent = v === 0 ? '🔇' : v < 50 ? '🔉' : '🔊';
+  }
   lsSet(LS.settings, settings);
 }
 setVolume(settings.volume);
-$('volRange').addEventListener('input', (e) => setVolume(Number(e.target.value)));
-$('volRange').addEventListener('wheel', (e) => {
-  e.preventDefault();
-  setVolume(Math.max(0, Math.min(100, settings.volume + (e.deltaY < 0 ? 5 : -5))));
-}, { passive: false });
-$('muteBtn').addEventListener('click', () => setVolume(settings.volume === 0 ? volBeforeMute : 0));
+for (const [range, mute] of VOL_CONTROLS) {
+  $(range).addEventListener('input', (e) => setVolume(Number(e.target.value)));
+  $(range).addEventListener('wheel', (e) => {
+    e.preventDefault();
+    setVolume(Math.max(0, Math.min(100, settings.volume + (e.deltaY < 0 ? 5 : -5))));
+  }, { passive: false });
+  $(mute).addEventListener('click', () => setVolume(settings.volume === 0 ? volBeforeMute : 0));
+}
 
 // Own progress bar and play/pause state, so they show even when the thumbnail covers YouTube's.
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
