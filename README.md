@@ -27,6 +27,8 @@ It's free and will stay free, written by one person in spare time. If you've fou
 music through it, a coffee on [Ko-fi](https://ko-fi.com/projyeet) is appreciated, never
 required. Suggestions are welcome on [Discord](https://discord.gg/htkpNjk5yq).
 
+**New here, or setting it up? Read the [guide](docs/GUIDE.md).**
+
 ## Using it
 
 - **Filter** by category, stars, Long (over 15 min), Secondary, length or a search. The numbers
