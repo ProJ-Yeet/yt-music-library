@@ -61,7 +61,15 @@ and pick it up days later. The **Reviewed** filter shows how far you are.
 every song the filters match with **Select all shown**, or add whole channels with **By channel…**.
 The selection stays when you change the filters, so criteria can be combined (all 3★ Relax plus
 two channels, say). Then set stars, category, Long / Secondary, **✅ Approve** or **🗑 Delete** them
-all at once. Edits keep approvals.
+all at once. Edits keep approvals. The selection clears once a change is saved.
+
+**📜 Log** (owner only) lists every rating change, add and delete, single or in bulk, made here or on
+YouTube. Search it by title, channel or rating, or filter by kind, single or bulk, from, to, date and
+undone or not. **↩ Undo** and **↪ Redo** work on one change or on all the ticked ones, and
+**✏️ Change** shows the songs with their rating now, to change one or all of them together. A song you
+changed again later is left alone unless you say otherwise. Approvals and cut parts aren't logged. The
+log is in `private/`, which only the owner can read. Changes made on YouTube need userscript 3.69.0
+and Library Bridge 1.3.0.
 
 **🗑 Delete from library** (owner only, in a song's letter menu, or in bulk) removes a song. It
 disappears from the site at once; the userscript takes it out of its YouTube playlist on its next

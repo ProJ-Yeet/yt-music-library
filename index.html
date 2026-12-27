@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=32">
-  <script type="module" src="js/app.js?v=32"></script>
+  <link rel="stylesheet" href="style.css?v=33">
+  <script type="module" src="js/app.js?v=33"></script>
 </head>
 <body>
   <header class="top">
@@ -21,6 +21,7 @@
     <div class="top-actions">
       <button id="chansBtn" class="btn ghost small" hidden title="The channels in your browser's bookmarks, kept in sync both ways">📺 <span class="wide-only">Channels</span></button>
       <button id="dupesBtn" class="btn ghost small" hidden title="Find the same song twice in the library and in the songs to review">🧹 <span class="wide-only">Duplicates</span></button>
+      <button id="logBtn" class="btn ghost small" hidden title="Every rating change, add and delete, with undo and redo">📜 <span class="wide-only">Log</span></button>
       <button id="toolsBtn" class="btn ghost small" hidden>🧰 <span class="wide-only">Tools</span></button>
       <span id="ownerBadge" class="owner-badge" hidden>Editing</span>
       <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙</button>
@@ -317,6 +318,34 @@
       <button id="chanNone" type="button" class="btn ghost small">Clear</button>
     </div>
     <ol id="chanList" class="bk-list"></ol>
+  </dialog>
+
+  <dialog id="logDlg" class="big-dlg">
+    <div class="dlg-head"><h2>Transfer log</h2><form method="dialog"><button class="icon-btn" aria-label="Close">✕</button></form></div>
+    <div class="log-filters">
+      <input id="logQ" type="search" placeholder="Search title, channel or rating" aria-label="Search the log" autocomplete="off">
+      <select id="logKind" aria-label="Kind of change">
+        <option value="">All changes</option><option value="move">Moved</option><option value="add">Added</option>
+        <option value="del">Deleted</option><option value="reject">Turned down</option><option value="tag">Tag only</option>
+      </select>
+      <select id="logSize" aria-label="Single or bulk"><option value="">Single and bulk</option><option value="single">Single</option><option value="bulk">Bulk</option></select>
+      <select id="logFrom" aria-label="From rating"><option value="any">From: any</option></select>
+      <select id="logTo" aria-label="To rating"><option value="any">To: any</option></select>
+      <select id="logState" aria-label="Undone or not"><option value="">Done and undone</option><option value="done">Not undone</option><option value="undone">Undone</option></select>
+      <select id="logWhere" aria-label="Where it was made"><option value="">Made anywhere</option><option value="site">On this site</option><option value="yt">On YouTube</option></select>
+      <label class="field-inline">Since <input id="logSince" type="date"></label>
+      <label class="field-inline">Until <input id="logUntil" type="date"></label>
+      <select id="logSort" aria-label="Order"><option value="">Newest first</option><option value="old">Oldest first</option><option value="size">Most songs</option></select>
+      <button id="logReset" type="button" class="btn ghost small">Reset</button>
+    </div>
+    <p id="logStatus" class="muted" role="status"></p>
+    <ol id="logList" class="log-list"></ol>
+    <div class="dlg-row end wrap">
+      <button id="logAll" type="button" class="btn ghost" title="Tick every change that matches the filters">Tick all</button>
+      <button id="logNone" type="button" class="btn ghost">Untick all</button>
+      <button id="logUndo" type="button" class="btn">↩ Undo ticked</button>
+      <button id="logRedo" type="button" class="btn">↪ Redo ticked</button>
+    </div>
   </dialog>
 
   <div id="menu" class="menu" hidden></div>

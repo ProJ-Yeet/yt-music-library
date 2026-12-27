@@ -8,6 +8,7 @@ import { Player, UNPLAYABLE } from './player.js?v=29';
 import { initTools } from './tools.js?v=31';
 import { initChannels } from './channels.js?v=31';
 import { initDupes } from './dupes.js?v=32';
+import { initLog, logItem, newEntry, packLog, rateOf } from './log.js?v=33';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),
@@ -135,6 +136,7 @@ function rebuild() {
   dupes.refresh();
   channels.refresh();
   tools.refresh();
+  transfers.refresh();
   restoreQueue();
 }
 
@@ -198,7 +200,7 @@ function updateOwner() {
   if (was !== isOwner) {
     render({ keep: true });
     channels.owner(isOwner);
-    for (const id of ['toolsBtn', 'dupesBtn']) $(id).hidden = !isOwner;
+    for (const id of ['toolsBtn', 'dupesBtn', 'logBtn']) $(id).hidden = !isOwner;
   }
   updateStageUi();
   renderCuts();
@@ -242,16 +244,16 @@ async function updateVideo(id, patch) {
   }
   const next = { ...v, ...patch };
   next.f = withAutoFlairs(normFlairs(next.f), next.d);
-  const args = [];
+  const pairs = [];
   for (const k of ['c', 's', 'f']) {
-    if (next[k] !== v[k]) args.push(new fs.FieldPath('v', id, k), next[k]);
+    if (next[k] !== v[k]) pairs.push([k, next[k]]);
   }
   next.g = normTags(next.g);
-  if (next.g.join() !== normTags(v.g).join()) args.push(new fs.FieldPath('v', id, 'g'), next.g.length ? next.g : fs.deleteField());
-  if (!args.length) return;
-  args.push(new fs.FieldPath('v', id, 'u'), Date.now());
+  if (next.g.join() !== normTags(v.g).join()) pairs.push(['g', next.g.length ? next.g : fs.deleteField()]);
+  if (!pairs.length) return;
+  pairs.push(['u', Date.now()]);
   try {
-    await fs.updateDoc(fs.doc(db, 'library', chunkDocId(chunkOf(id))), ...args);
+    await writeSongs([v], () => pairs, [newEntry([logItem(v, rateOf(next))])]);
   } catch (e) {
     toast(`Could not save: ${e.code || e.message}`);
   }
@@ -268,9 +270,9 @@ async function addStaged(v, patch) {
   const g = normTags(patch.g);
   if (g.length) rec.g = g;
   try {
-    await fs.updateDoc(fs.doc(db, 'library', chunkDocId(chunkOf(v.id))), new fs.FieldPath('v', v.id), rec);
     const replaced = lib.filter((x) => x.z && x.z.rep === v.id);
-    if (replaced.length) await writeSongs(replaced, () => [[null, fs.deleteField()]]);
+    await writeSongs([v, ...replaced], (x) => [[null, x === v ? rec : fs.deleteField()]],
+      [newEntry([logItem(v, rateOf(rec), rec), ...replaced.map((x) => logItem(x, '', x))])]);
     toast(`Added to the library as ${'★'.repeat(rec.s)} ${CAT_BY_ID[rec.c].name}${replaced.length ? ' (replaces a dead song)' : ''}.`);
   } catch (e) {
     toast(`Could not save: ${e.code || e.message}`);
@@ -279,7 +281,8 @@ async function addStaged(v, patch) {
 
 // Many songs in one write: one update per chunk document. fieldsOf(v) gives
 // [[field, value], …]; field null means the whole record (to delete it).
-async function writeSongs(songs, fieldsOf) {
+// `entries` go into the transfer log in the same write (see js/log.js).
+async function writeSongs(songs, fieldsOf, entries = []) {
   const byChunk = new Map();
   for (const v of songs) {
     const pairs = fieldsOf(v);
@@ -288,9 +291,10 @@ async function writeSongs(songs, fieldsOf) {
     if (!byChunk.has(k)) byChunk.set(k, []);
     for (const [f, val] of pairs) byChunk.get(k).push(f ? new fs.FieldPath('v', v.id, f) : new fs.FieldPath('v', v.id), val);
   }
-  if (!byChunk.size) return;
+  if (!byChunk.size && !entries.length) return;
   const batch = fs.writeBatch(db);
   for (const [k, args] of byChunk) batch.update(fs.doc(db, 'library', k), ...args);
+  for (const { doc, at, list: add } of packLog(entries)) batch.set(fs.doc(db, 'private', doc), { logAt: at, e: fs.arrayUnion(...add) }, { merge: true });
   await batch.commit();
 }
 
@@ -312,7 +316,8 @@ async function deleteSongs(ids) {
   const now = Date.now();
   try {
     await writeSongs(songs, (v) => (v.staged ? [[null, { t: v.t, a: v.a, d: v.d, c: 'song', s: 0, f: '', p: v.sp, x: now, u: now, del: now }]]
-      : v.p && !v.z ? [['del', now]] : [[null, fs.deleteField()]]));
+      : v.p && !v.z ? [['del', now]] : [[null, fs.deleteField()]]),
+    [newEntry(songs.map((v) => logItem(v, '', v.staged ? null : v)))]);
     for (const v of songs) selected.delete(v.id);
     toast(`Deleted ${what}.`);
     return true;
@@ -1496,7 +1501,9 @@ $('bkGo').addEventListener('click', async () => {
   if (!confirm(`Change ${songs.length.toLocaleString()} songs: ${parts.join(', ')}? Approvals are kept.`)) return;
   $('bkGo').disabled = true;
   try {
-    await writeSongs(songs, (v) => bulkPatch(v, now));
+    await writeSongs(songs, (v) => bulkPatch(v, now),
+      [newEntry(songs.map((v) => logItem(v, rateOf({ ...v, ...Object.fromEntries(bulkPatch(v, now)) }))))]);
+    $('selNone').click(); // done with these; after a failed save they stay selected, to try again
     toast(`Changed ${songs.length.toLocaleString()} songs.`);
   } catch (e) {
     toast(`Could not save: ${e.code || e.message}`);
@@ -1627,7 +1634,7 @@ function showNotice(msg) {
 }
 
 // ---------------------------------------------------------------------------
-// Owner tools: 🧰 Tools, 🧹 Duplicates, 📺 Channels (each in its own file)
+// Owner tools: 🧰 Tools, 🧹 Duplicates, 📺 Channels, 📜 Log (each in its own file)
 // ---------------------------------------------------------------------------
 const aliveSongs = () => lib.filter((v) => !v.z && !v.del);
 const stagedIds = () => Object.values(staged).flat();
@@ -1656,6 +1663,20 @@ const channels = initChannels({
     changed();
   },
 });
+const inReview = (pl) => Object.values(meta.stage || {}).some((s) => s && s.pl === pl);
+const transfers = initLog({
+  $, h, toast, db, fs, CAT_BY_ID, writeSongs, starsEl, openMenu,
+  byId: (id) => byId.get(id),
+  inReview,
+  unfiled: () => (chunkMaps.every(Boolean) ? aliveSongs() : [])
+    .map((v) => [v, inReview(v.p) ? '?' : plToBucket.get(v.p)]).filter(([v, was]) => v.u && was && was !== bucketKey(v)),
+  bulkEdit: (ids) => {
+    selected.clear();
+    for (const id of ids) selected.add(id);
+    setSelecting(true);
+    scrollTo(0, 0);
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Start
@@ -1665,6 +1686,6 @@ render();
 
 // Local testing hook: lets a dev console load sample rows without Firestore.
 if (['localhost', '127.0.0.1'].includes(location.hostname)) {
-  window.__ytml = { chunkMaps, scheduleRebuild, setOwner: (on) => { isOwner = on; render({ keep: true }); channels.owner(on); for (const id of ['toolsBtn', 'dupesBtn']) $(id).hidden = !on; },
+  window.__ytml = { chunkMaps, scheduleRebuild, setOwner: (on) => { isOwner = on; render({ keep: true }); channels.owner(on); for (const id of ['toolsBtn', 'dupesBtn', 'logBtn']) $(id).hidden = !on; },
     setMeta: (m) => { meta = m; scheduleRebuild(); } };
 }

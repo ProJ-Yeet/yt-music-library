@@ -95,6 +95,11 @@ New batch shows the newest 1,500 at a time. The rest follow as you work through 
 Ratings and deletions reach your YouTube playlists by themselves, about every 10 minutes while a
 YouTube tab is in front. For right now, use **🧰 Tools → ⟳ Sync with YouTube now**.
 
+### Moved something by mistake?
+
+**📜 Log** at the top has every change, newest first. Press **↩ Undo** on it, or tick several and undo
+them together. **↪ Redo** brings a change back. YouTube follows on the next sync.
+
 ## Channels and bookmarks
 
 **📺 Channels** shows the bookmarks themselves. Move, add or remove a channel here and it happens in
