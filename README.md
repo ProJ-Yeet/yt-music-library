@@ -116,7 +116,7 @@ everyone gets their own.
 | **S** Song: normal songs | **M** Music: instrumental | **Mc** Minecraft: Minecraft parodies |
 | **Sl** Slow: slow tempo songs | **R** Relax: instrumental BGM | **H** Hololive: Hololive (any VTuber) originals/covers |
 | **So** Soft: soothing songs without a beat | **Lo** Lofi: instrumental BGM with beats | **V** Vocaloid: Vocaloid originals/covers |
-| | **E** Electric: EDM | **C** Classical: classical music |
+| **A** Acoustic: songs with acoustic instruments, like guitar or piano | **E** Electric: EDM | **C** Classical: classical music |
 | | **Ep** Epic: epic music | **Ro** Rock: heavy electric guitars |
 
 Flairs: **Long** (automatic past 15 minutes), **2nd** (Secondary: has parts most listeners might not

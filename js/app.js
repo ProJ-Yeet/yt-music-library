@@ -3,12 +3,12 @@ import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
   cutPairs, normCuts, flatCuts,
-} from './model.js?v=27';
+} from './model.js?v=34';
 import { Player, UNPLAYABLE } from './player.js?v=29';
 import { initTools } from './tools.js?v=31';
 import { initChannels } from './channels.js?v=31';
 import { initDupes } from './dupes.js?v=32';
-import { initLog, logItem, newEntry, packLog, rateOf } from './log.js?v=33';
+import { initLog, logItem, newEntry, packLog, rateOf } from './log.js?v=34';
 
 const [{ initializeApp }, fs, au] = await Promise.all([
   import(`${FIREBASE_SDK}/firebase-app.js`),

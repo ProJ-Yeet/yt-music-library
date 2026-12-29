@@ -7,7 +7,7 @@
 // owner can read those): one per hour with something in it, and a big bulk
 // change gets documents of its own. The Library Bridge writes the ones made on
 // YouTube in the same format (addLog); keep the two in sync.
-import { bucketKey, bucketName, parseBucketKey, normTags, withAutoFlairs } from './model.js?v=27';
+import { bucketKey, bucketName, parseBucketKey, normTags, withAutoFlairs } from './model.js?v=34';
 
 // ---------------------------------------------------------------------------
 // Pure parts (tested under Node)

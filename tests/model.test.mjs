@@ -14,6 +14,7 @@ test('bucket keys combine stars, category and sorted flairs', () => {
   assert.deepEqual(parseBucketKey('3-relax-L'), { s: 3, c: 'relax', f: 'L' });
   assert.equal(bucketName('3-song-LS'), '3★ Song · Long · Secondary');
   assert.equal(bucketName('5-hololive'), '5★ Hololive');
+  assert.equal(bucketName('4-acoustic'), '4★ Acoustic');
 });
 
 test('reviewed filter splits approved songs from the rest and survives a link', () => {

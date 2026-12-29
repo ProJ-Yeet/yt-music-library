@@ -133,6 +133,7 @@ small { color: var(--muted); font-weight: 400; }
 .cat[data-c="electric"] { --c: #0ea5c6; }
 .cat[data-c="classical"] { --c: #a07a2c; }
 .cat[data-c="soft"] { --c: #c77dba; }
+.cat[data-c="acoustic"] { --c: #d9822b; }
 .cat[data-c="vocaloid"] { --c: #22b5a8; }
 .cat[data-c="rock"] { --c: #c4452b; }
 .cat[data-c="epic"] { --c: #b8401f; }

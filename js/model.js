@@ -5,6 +5,7 @@ export const CATEGORIES = [
   { id: 'song', group: 'Vocal', name: 'Song', short: 'S', hint: 'Normal songs' },
   { id: 'slow', group: 'Vocal', name: 'Slow', short: 'Sl', hint: 'Slow tempo songs' },
   { id: 'soft', group: 'Vocal', name: 'Soft', short: 'So', hint: 'Soothing songs without a beat' },
+  { id: 'acoustic', group: 'Vocal', name: 'Acoustic', short: 'A', hint: 'Songs with acoustic instruments, like guitar or piano' },
   { id: 'music', group: 'Instrumental', name: 'Music', short: 'M', hint: 'Instrumental' },
   { id: 'relax', group: 'Instrumental', name: 'Relax', short: 'R', hint: 'Instrumental BGM' },
   { id: 'lofi', group: 'Instrumental', name: 'Lofi', short: 'Lo', hint: 'Instrumental BGM with beats' },
