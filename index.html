@@ -7,8 +7,8 @@
   <meta name="description" content="A rated YouTube music library: filter by category, stars and flairs, then play or shuffle it right here.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e0457b'/%3E%3Cpath d='M26 14v26.5a8 8 0 1 0 5 7.4V24l17-4v15.5a8 8 0 1 0 5 7.4V8z' fill='white'/%3E%3C/svg%3E">
   <!-- Bump ?v= on every release so browsers never mix an old script with a new page. -->
-  <link rel="stylesheet" href="style.css?v=34">
-  <script type="module" src="js/app.js?v=34"></script>
+  <link rel="stylesheet" href="style.css?v=35">
+  <script type="module" src="js/app.js?v=35"></script>
 </head>
 <body>
   <header class="top">
@@ -77,19 +77,6 @@
         <button id="deadBtn" class="chip" type="button" aria-pressed="false" title="Songs that died on YouTube (deleted, private, blocked). They were taken out of their playlist, but the record is kept so they can be replaced.">🪦 Show dead videos <span id="deadN" class="n">0</span></button>
       </section>
 
-      <section>
-        <h3>Sort</h3>
-        <select id="sort">
-          <option value="added">Newest added</option>
-          <option value="stars">Most stars</option>
-          <option value="random">Random</option>
-          <option value="title">Title A–Z</option>
-          <option value="channel">Channel A–Z</option>
-          <option value="long">Longest</option>
-          <option value="short">Shortest</option>
-        </select>
-      </section>
-
       <button id="resetBtn" class="btn ghost wide">Reset filters</button>
     </aside>
 
@@ -97,6 +84,31 @@
       <div class="actionbar">
         <div id="summary" class="summary">Loading library…</div>
         <div class="actions">
+          <label id="sortBox" class="field-inline">Sort <select id="sort" class="btn" title="Order of the songs, also for ▶ Play. Listened dates are the ones from this site in this browser.">
+            <optgroup label="Date">
+              <option value="added">Newest added</option>
+              <option value="added-old">Oldest added</option>
+              <option value="heard">Recently listened</option>
+              <option value="heard-old">Listened longest ago</option>
+            </optgroup>
+            <optgroup label="Popularity">
+              <option value="views">Most views</option>
+              <option value="views-low">Fewest views</option>
+              <option value="stars">Most stars</option>
+              <option value="stars-low">Fewest stars</option>
+            </optgroup>
+            <optgroup label="Name">
+              <option value="title">Title A–Z</option>
+              <option value="title-za">Title Z–A</option>
+              <option value="channel">Channel A–Z</option>
+              <option value="channel-za">Channel Z–A</option>
+            </optgroup>
+            <optgroup label="Other">
+              <option value="long">Longest</option>
+              <option value="short">Shortest</option>
+              <option value="random">Random</option>
+            </optgroup>
+          </select></label>
           <button id="playBtn" class="btn primary">▶ Play</button>
           <button id="shuffleBtn" class="btn">🔀 Shuffle</button>
           <button id="unheardBtn" class="btn" title="Skips songs you heard recently; the rest are shuffled, favouring ones you have not heard for longest">✨ Shuffle unheard</button>

@@ -155,6 +155,53 @@ export function matches(v, flt) {
 }
 
 // ---------------------------------------------------------------------------
+// Sorting
+// ---------------------------------------------------------------------------
+
+// Sort name → compare function. heard: { id: time }, views: Map(id → count),
+// random: Map(id → number). Songs without the value sorted on (never heard, no
+// view count yet) come last in both directions; ties go newest added first.
+export function makeSorts({ heard = {}, views = new Map(), random = new Map() } = {}) {
+  const added = (a, b) => (b.x || 0) - (a.x || 0);
+  const by = (get, dir) => (a, b) => {
+    const x = get(a);
+    const y = get(b);
+    if (x == null || y == null) return (x == null) - (y == null) || added(a, b);
+    return dir * (x - y) || added(a, b);
+  };
+  const title = (a, b) => (a.t || '').localeCompare(b.t || '');
+  const channel = (a, b) => (a.a || '').localeCompare(b.a || '');
+  return {
+    added,
+    'added-old': (a, b) => added(b, a),
+    heard: by((v) => heard[v.id], -1),
+    'heard-old': by((v) => heard[v.id], 1),
+    views: by((v) => views.get(v.id), -1),
+    'views-low': by((v) => views.get(v.id), 1),
+    stars: by((v) => v.s, -1),
+    'stars-low': by((v) => v.s, 1),
+    title,
+    'title-za': (a, b) => title(b, a),
+    channel: (a, b) => channel(a, b) || title(a, b),
+    'channel-za': (a, b) => channel(b, a) || title(a, b),
+    long: (a, b) => (b.d || 0) - (a.d || 0),
+    short: (a, b) => (a.d || 0) - (b.d || 0),
+    random: (a, b) => random.get(a.id) - random.get(b.id),
+  };
+}
+
+// library/views, written by the userscript: { playlistId: 'videoId:count,…' }.
+// A song that changed playlist can be in two of them for a while: the higher
+// (newer) count wins.
+export function unpackViews(lists) {
+  const out = new Map();
+  for (const s of Object.values(lists || {})) {
+    for (const [, id, n] of String(s).matchAll(/([\w-]{11}):(\d+)/g)) out.set(id, Math.max(out.get(id) || 0, Number(n)));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Shuffles
 // ---------------------------------------------------------------------------
 

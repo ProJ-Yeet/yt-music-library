@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   bucketKey, bucketName, parseBucketKey, withAutoFlairs, normFlairs, normTags, chunkOf, CHUNKS,
   matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration, cutPairs, normCuts, flatCuts,
+  makeSorts, unpackViews,
 } from '../js/model.js';
 
 const DAY = 86400000;
@@ -38,6 +39,36 @@ test('dead songs only show in the dead view, which survives a shared link', () =
   assert.equal(deadView.dead, 'only');
   assert.equal(matches(dead, deadView), true);
   assert.equal(matches(alive, deadView), false);
+});
+
+test('sorting: both directions, songs without the value last', () => {
+  const songs = [
+    { id: 'a', t: 'Beta', a: 'Zed', s: 3, d: 100, x: 1 },
+    { id: 'b', t: 'alpha', a: 'Yan', s: 5, d: 300, x: 3 },
+    { id: 'c', t: 'Gamma', a: 'Yan', s: 3, d: 200, x: 2 },
+    { id: 'd', t: 'Delta', a: 'Xi', s: 4, d: 50, x: 4 },
+  ];
+  const sorts = makeSorts({
+    heard: { a: 50, c: 90 },
+    views: new Map([['a', 0], ['b', 1000], ['c', 1000]]),
+    random: new Map([['a', 0.3], ['b', 0.1], ['c', 0.4], ['d', 0.2]]),
+  });
+  const order = (mode) => songs.slice().sort(sorts[mode]).map((v) => v.id).join('');
+  assert.deepEqual(Object.fromEntries(Object.keys(sorts).map((m) => [m, order(m)])), {
+    added: 'dbca', 'added-old': 'acbd',
+    heard: 'cadb', 'heard-old': 'acdb', // d and b were never heard
+    views: 'bcad', 'views-low': 'abcd', // 0 views counts, d has no count
+    stars: 'bdca', 'stars-low': 'cadb',
+    title: 'badc', 'title-za': 'cdab',
+    channel: 'dbca', 'channel-za': 'abcd',
+    long: 'bcad', short: 'dacb', random: 'bdac',
+  });
+});
+
+test('view counts unpack from one text per playlist, the higher count winning', () => {
+  const views = unpackViews({ PL1: 'aaaaaaaaaaa:1200,bbbb-bb_bbb:0', PL2: 'aaaaaaaaaaa:900,ccccccccccc:5' });
+  assert.deepEqual([...views], [['aaaaaaaaaaa', 1200], ['bbbb-bb_bbb', 0], ['ccccccccccc', 5]]);
+  assert.equal(unpackViews(undefined).size, 0);
 });
 
 test('long flair is added past 15 minutes and never removed', () => {

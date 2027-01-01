@@ -2,8 +2,8 @@ import { firebaseConfig, FIREBASE_SDK } from './firebase-config.js?v=19';
 import {
   CATEGORIES, CAT_BY_ID, FLAIRS, TAGS, normTags, CHUNKS, chunkOf, chunkDocId, withAutoFlairs, normFlairs,
   bucketKey, bucketName, matches, shuffle, shuffleUnheard, filtersToHash, hashToFilters, formatDuration,
-  cutPairs, normCuts, flatCuts,
-} from './model.js?v=34';
+  cutPairs, normCuts, flatCuts, makeSorts, unpackViews,
+} from './model.js?v=35';
 import { Player, UNPLAYABLE } from './player.js?v=29';
 import { initTools } from './tools.js?v=31';
 import { initChannels } from './channels.js?v=31';
@@ -423,33 +423,50 @@ function updateCounts() {
 // ---------------------------------------------------------------------------
 // List + grid
 // ---------------------------------------------------------------------------
-const SORTS = {
-  added: (a, b) => (b.x || 0) - (a.x || 0),
-  stars: (a, b) => b.s - a.s || (b.x || 0) - (a.x || 0),
-  random: (a, b) => randomKey.get(a.id) - randomKey.get(b.id),
-  title: (a, b) => (a.t || '').localeCompare(b.t || ''),
-  channel: (a, b) => (a.a || '').localeCompare(b.a || '') || (a.t || '').localeCompare(b.t || ''),
-  long: (a, b) => (b.d || 0) - (a.d || 0),
-  short: (a, b) => (a.d || 0) - (b.d || 0),
-};
+// View counts (library/views) are only loaded once you sort by them.
+let views = null;
+const byViews = () => sortMode.startsWith('views');
+async function loadViews() {
+  views = new Map();
+  try {
+    const snap = await fs.getDoc(fs.doc(db, 'library', 'views'));
+    views = unpackViews(snap.exists() ? snap.data().v : {});
+  } catch (e) {
+    views = null; // the next sort by views tries again
+    toast(`Could not load the view counts: ${e.code || e.message}`);
+    return;
+  }
+  const alive = lib.filter((v) => !v.z && !v.del);
+  const known = alive.filter((v) => views.has(v.id)).length;
+  if (known < alive.length * 0.95) {
+    toast(`View counts are in for ${known.toLocaleString()} of ${alive.length.toLocaleString()} songs so far; the rest are at the end.`
+      + (isOwner ? ' To get them all now: 🧰 Tools → 🗂 Library → 🪦 Check all for dead songs.' : ''), 9000);
+  }
+  if (byViews()) render({ keep: true });
+}
+const viewsText = (id) => (byViews() && views && views.has(id)
+  ? `${views.get(id).toLocaleString('en', { notation: 'compact' })} view${views.get(id) === 1 ? '' : 's'}` : '');
+
 let list = [];
 let rendered = 0;
 const PAGE = 120;
 
 function computeList() {
+  const sorts = makeSorts({ heard, views: views || undefined, random: randomKey });
   const sort = filters.dead === 'only'
     ? (a, b) => (b.z.at || 0) - (a.z.at || 0) // newest death first
-    : SORTS[sortMode] || SORTS.added;
+    : sorts[sortMode] || sorts.added;
   return lib.filter((v) => matches(v, filters)).sort(sort);
 }
 
 function render({ keep = false } = {}) {
+  if (byViews() && !views && lib.length) loadViews();
   list = computeList();
   const count = keep ? Math.max(rendered, PAGE) : PAGE;
   rendered = 0;
   $('grid').replaceChildren();
   const deadView = filters.dead === 'only';
-  for (const id of ['playBtn', 'shuffleBtn', 'unheardBtn', 'ytBtn']) $(id).hidden = deadView;
+  for (const id of ['playBtn', 'shuffleBtn', 'unheardBtn', 'ytBtn', 'sortBox']) $(id).hidden = deadView;
   $('copyDeadBtn').hidden = !deadView;
   $('revSection').hidden = !isOwner;
   $('reviewBtn').hidden = !isOwner || deadView;
@@ -569,7 +586,7 @@ function card(v) {
     starsEl(v),
     h('div', { class: 'meta' },
       h('div', { class: 'title', title: v.t }, v.t || v.id),
-      h('div', { class: 'chan' }, v.a || ''),
+      h('div', { class: 'chan' }, [viewsText(v.id), v.a].filter(Boolean).join(' · ')),
     ),
   );
 }
@@ -661,7 +678,8 @@ const player = new Player($('ytmount'), {
     if (dur > 0 && dur !== curDur) { curDur = dur; renderCuts(); }
     showCutHead(t);
     savePos(t);
-    if (!heardLogged && (t >= 30 || (dur > 0 && t >= dur * 0.5))) markHeard();
+    // Only while it plays: a song waiting to resume at 3:20 already reports that time.
+    if (!heardLogged && player.isPlaying() && (t >= 30 || (dur > 0 && t >= dur * 0.5))) markHeard();
   },
   onEnded: () => { markHeard(); next(); },
   onError: (code) => {

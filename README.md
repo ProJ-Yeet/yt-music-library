@@ -33,6 +33,9 @@ required. Suggestions are welcome on [Discord](https://discord.gg/htkpNjk5yq).
 
 - **Filter** by category, stars, Long (over 15 min), Secondary, length or a search. The numbers
   on the chips tell you how many songs each choice adds.
+- **Sort** by date added, date listened, views, stars, title, channel or length, each both ways, or
+  at random. Listened dates are the songs you played here in this browser. View counts come from the
+  userscript (3.71.0+, with Library Bridge 1.4.0+), which refreshes them every few days.
 - **▶ Play** goes in order, **🔀 Shuffle** is a plain shuffle, and **✨ Shuffle unheard** is
   explained below.
 - **🔗 Share** copies a link with your filters in it. Your friend opens exactly that playlist.
